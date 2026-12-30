@@ -8,6 +8,7 @@ const config=new URLSearchParams(location.search),fragment=new URLSearchParams(l
 const app=$('app'),film=$('movie'),glass=$('aperture'),mirror=$('second'),mc=mirror.getContext('2d',{alpha:false});
 const sheet=document.querySelector('.sheet'),shade=$('shade'),nav=$('strip'),seek=$('seek');
 const tracks=window.VIBE_TRACKS;
+const mediaRoot=document.body.dataset.mediaRoot||'';
 const mp4={panorama:'Duet',preview:'Duet',duet:'Control',left:'Control',right:'Passenger'};
 const title={panorama:'大连屏',preview:'双画面预览',duet:'中控正片',left:'中控',right:'副驾'};
 const menu=['manual','pairing','chapterView','ticket','fault'];
@@ -17,7 +18,7 @@ const hasTouch=matchMedia('(pointer:coarse)').matches;
 const pad=num=>('0'+Math.floor(num)).slice(-2);
 function mmss(val){if(!Number.isFinite(val)||val<0)val=0;return pad(val/60)+':'+pad(val%60)}
 function prettyDate(n){const d=new Date(n);return [d.getHours(),d.getMinutes(),d.getSeconds()].map(pad).join(':')}
-function src(mode){return 'Vibe-2_'+mp4[mode]+'_720p60.mp4'+(VibeWire.online&&mode!=='right'?'?v=2':'')}
+function src(mode){return mediaRoot+'Vibe-2_'+mp4[mode]+'_720p60.mp4'+(VibeWire.online&&mode!=='right'?'?v=4':'')}
 function textBtn(id,txt,icon){
  const b=$(id);b.title=txt;b.setAttribute('aria-label',txt);
  b.querySelector('use').setAttribute('href','#i-'+icon);
@@ -296,10 +297,15 @@ function setGame(value,tell=true){
 function strips(){
  Array.from(nav.children).forEach((btn,i)=>{
   const b=mode==='right'||!single()&&[1,2,5,6].includes(i);
-  btn.style.setProperty('--filmstrip',b?'url("stamps-right.jpg")':'url("stamps-left.jpg")');
+  if(mediaRoot||VibeWire.online){
+   const card='stamps-'+(b?'right':'left')+'.jpg'+(b?'':'?v=4');
+   const stripURL=new URL(mediaRoot+card,document.baseURI);
+   btn.style.setProperty('--filmstrip','url("'+stripURL.href+'")');
+  }else btn.style.setProperty('--filmstrip',b?'url("stamps-right.jpg")':'url("stamps-left.jpg")');
  });
 }
 function address(next){
+ if(mediaRoot&&stageSerial===1&&!config.has('mode'))return;
  if(!location.protocol.startsWith('http'))return;
  try{
   let u=new URL(location.href);u.hash='';u.searchParams.set('mode',next);
@@ -324,7 +330,7 @@ function applySource(next,t=0,resume=false){
  ready=reuse&&film.readyState>=1;swapping=!ready;playing=desired=false;stuck=false;frameT=t;remoteEnd=finished=false;
  film.pause();rate(1);game.clear();selectView(next);
  film.muted=mode==='right'||muted;film.defaultMuted=film.muted;
- film.poster=single()?(mode==='right'?'right.jpg':'left.jpg'):'cover.jpg';
+ film.poster=mediaRoot+(single()?(mode==='right'?'right.jpg':'left.jpg'):'cover.jpg');
  $('loaded').style.width='0';afterLoad=t>0&&!ready?t:null;
  // A direct invitation loads no film until a seat is chosen or the dialog is closed.
  const defer=job===1&&config.get('mode')==='pair'&&!seatMode()&&!resume;
