@@ -218,7 +218,7 @@ class StarRelay {
   const band='#14374b',o='#bc482d';
   font('星光车票',68,531,72,band);
   font(where,68,620,42,band);
-  font('理想 Vibe-2   /   词曲  不系',w-68,522,43,band,'right');
+  font('理想 Vibe-2   /   词曲：不系   MV:拉少年下水',w-68,522,41,band,'right');
   const both=independent?'本屏点亮 '+this.count+' 颗星':this.count+' 颗星    '+this.duets+' 次双人接力';
   font(!this.enable&&!this.count?'一镜到底   /   03:07':both,w-68,620,40,o,'right');
   ctx.strokeStyle='#856048';ctx.lineWidth=2;ctx.setLineDash([9,12]);ctx.beginPath();ctx.moveTo(40,682);ctx.lineTo(w-40,682);ctx.stroke();ctx.setLineDash([]);

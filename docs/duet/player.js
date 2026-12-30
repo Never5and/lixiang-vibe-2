@@ -16,7 +16,7 @@ const hasTouch=matchMedia('(pointer:coarse)').matches;
 const pad=num=>('0'+Math.floor(num)).slice(-2);
 function mmss(val){if(!Number.isFinite(val)||val<0)val=0;return pad(val/60)+':'+pad(val%60)}
 function prettyDate(n){const d=new Date(n);return [d.getHours(),d.getMinutes(),d.getSeconds()].map(pad).join(':')}
-function src(mode){return 'Vibe-2_'+mp4[mode]+'_720p60.mp4'}
+function src(mode){return 'Vibe-2_'+mp4[mode]+'_720p60.mp4'+(VibeWire.online&&mode!=='right'?'?v=2':'')}
 function textBtn(id,txt,icon){
  const b=$(id);b.title=txt;b.setAttribute('aria-label',txt);
  b.querySelector('use').setAttribute('href','#i-'+icon);

@@ -22,7 +22,9 @@ svg{height:1.38em;width:1.38em;fill:none;stroke:currentColor;stroke-width:1.95;s
 .brand>img{width:clamp(44px,4.14vw,68px);height:auto;filter:drop-shadow(0 0 12px #ffb53c24)}
 h1{font-size:clamp(19px,1.57vw,28px);letter-spacing:.015em;font-weight:800;line-height:1.2;color:#fff4d9;white-space:nowrap}
 h1 span{font-family:Trebuchet MS,Arial,sans-serif;letter-spacing:-.025em;font-weight:900}
-.credit{font-size:12px;letter-spacing:.08em;margin-top:5px;color:var(--dim)}
+.credit{display:flex;flex-wrap:wrap;gap:3px .9em;font-size:12px;letter-spacing:.025em;margin-top:5px;color:var(--dim)}
+.credit span,.fine span{white-space:nowrap}
+.credit span+span{color:#ffdf98}
 #modes,.tabs{display:flex;gap:4px;justify-content:center;align-items:center;border:1px solid #ffffff17;border-radius:50px;background:#0709128c;padding:4px}
 #modes button,.tabs button{padding:0 23px;height:40px;font-weight:600;color:#adb5cb;border-radius:30px;font-size:15px}
 #modes svg{width:25px}

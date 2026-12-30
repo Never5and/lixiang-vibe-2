@@ -37,7 +37,8 @@ class VibeDetail {
    const a=this.abort=new AbortController();
    const timer=setTimeout(()=>a.abort(),trial?8700:11500);
    try{
-    const r=await fetch('plus/'+name,{credentials:'omit',signal:a.signal,referrerPolicy:'no-referrer'});
+    const rev=VibeWire.online&&['index.json','head.mp4','046.m4s','047.m4s'].includes(name)?'?v=2':'';
+    const r=await fetch('plus/'+name+rev,{credentials:'omit',signal:a.signal,referrerPolicy:'no-referrer'});
     if(!r.ok)throw Error();
     const result=n?await r.arrayBuffer():await r.json();
     if(n&&result.byteLength!==n)throw Error();
