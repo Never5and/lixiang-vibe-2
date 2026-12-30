@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11111e">
+<title>理想 Vibe-2 · 不系｜动画 MV</title>
+<meta name="description" content="跟着理想同学和车队，从唱片上的微缩车库出发，穿越海岸、游乐园和星空。词曲　不系">
+<meta property="og:title" content="理想 Vibe-2 · 不系">
+<meta property="og:type" content="video.other">
+<meta property="og:image" content="https://never5and.github.io/lixiang-vibe-2/cover.jpg">
+<meta property="og:url" content="https://never5and.github.io/lixiang-vibe-2/">
+<meta property="og:description" content="理想同学的三分钟像素世界之旅。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23fe695c'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23ffd36a'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23212236'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ffcf72;--cream:#fff3dc;--mint:#75e5d4}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 12% 3%,#362338 0,transparent 57%),radial-gradient(ellipse at 95% 95%,#122c35 0,transparent 58%),#10101c;color:var(--cream);font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:min(94vw,1260px,calc((100svh - 182px)*1.77778));min-width:min(94vw,600px);padding-block:20px}
+header,footer,.byline,.editions,nav{display:flex;align-items:center}
+header,footer{justify-content:space-between;gap:12px}
+header{margin:0 2px 16px}
+.byline{gap:14px}
+.vinyl{flex:none;width:48px;height:48px;border:2px solid #ff9877;border-radius:50%;background:radial-gradient(circle,#392239 0 6%,var(--gold) 7% 27%,transparent 28%),conic-gradient(transparent 5%,#ffe4cf77 15%,transparent 19% 52%,#ffeddf88 64%,transparent 69%),repeating-radial-gradient(#ec5c59 0 2px,#ff796d 3px 4px);box-shadow:0 4px 22px #ee645e24}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:no-preference){body.playing .vinyl{animation:spin 5s linear infinite}}
+h1{font-size:clamp(21px,2.1vw,31px);line-height:1.15;margin:0;font-weight:740;letter-spacing:-.03em}
+p{margin:5px 0 0;font-size:13px;color:#c9bbca}
+.editions{color:var(--mint);font:600 13px ui-monospace,monospace;letter-spacing:.05em;gap:11px}
+.editions span{border:1px solid #80d6ca66;padding:5px 8px;border-radius:6px}
+.editions time{color:#ddd4df;font-weight:400}
+.screen{position:relative;border-radius:15px;overflow:hidden;background:#090913;box-shadow:0 14px 50px #0006,0 0 0 1px #ffffff16}
+video{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain}
+footer{margin-top:16px;position:relative;flex-wrap:wrap}
+nav{gap:6px 8px;flex-wrap:wrap}
+button,a{font:inherit;font-size:14px;color:#ded7e1}
+button{border:1px solid transparent;background:#34334888;border-radius:8px;cursor:pointer;padding:8px 14px;min-height:38px}
+button[aria-current=true]{border-color:#ffd99148;color:var(--gold);background:#44302e}
+a{color:#c3c5d5;text-underline-offset:4px;text-decoration-color:#9191ad}
+:is(button,a):focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+button:hover{background:#45445e}
+a:hover{color:white}
+#notice{line-height:1.8;text-align:center;color:var(--gold);margin-top:14px}
+@media(max-width:680px){main{width:100%;min-width:0;padding-block:20px}header,footer{padding-inline:14px}footer{justify-content:center;gap:20px}.screen{border-radius:0}nav{justify-content:center;gap:6px}button{font-size:13px;padding:8px 10px;min-height:40px}.vinyl{width:41px;height:41px}.byline,.editions{gap:8px}.editions{font-size:12px}}
+@media(max-width:390px){.editions time{display:none}button{padding:7px}}
+@media(orientation:landscape) and (max-height:530px){main{min-width:0;width:min(100vw,177.77svh);padding:0}header,footer{display:none}.screen{border-radius:0}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="byline"><div class="vinyl" aria-hidden="true"></div><div><h1>理想 Vibe-2</h1><p>词曲　不系</p></div></div><div class="editions"><time datetime="PT3M6.9S">03:07</time><span>720p</span></div></header>
+<div class="screen"><video id="film" width="1280" height="720" preload="metadata" controls playsinline webkit-playsinline poster="cover.jpg" src="Vibe-2_720p30.mp4" aria-label="理想 Vibe-2 动画 MV"><a href="Vibe-2_720p30.mp4">直接打开视频</a></video></div>
+<footer>
+<nav aria-label="跳转到章节">
+<button data-time="0" aria-current="true">唱片车库</button><button data-time="46.014">海岸</button><button data-time="81.306">实验室</button><button data-time="104.793">乐园</button><button data-time="140.291">盲盒</button><button data-time="162.564">回家</button>
+</nav>
+<a href="Vibe-2_720p30.mp4">直接播放 MP4 ↗</a>
+</footer>
+<div id="notice" hidden>视频加载中断，请刷新页面或直接打开 MP4。</div>
+</main>
+<script>
+const film=document.getElementById('film'),keys=[...document.querySelectorAll('[data-time]')];
+function mark(){
+ let index=0;
+ for(let j=1;j<keys.length;j++)if(film.currentTime>=Number(keys[j].dataset.time))index=j;
+ keys.forEach((key,n)=>key.setAttribute('aria-current',index===n?'true':'false'));
+}
+keys.forEach(key=>key.addEventListener('click',()=>{
+ if(film.error)film.load();
+ film.currentTime=Number(key.dataset.time);
+ film.play().catch(()=>{});
+}));
+film.addEventListener('timeupdate',mark);
+film.addEventListener('playing',()=>{document.body.classList.add('playing');document.getElementById('notice').hidden=true});
+film.addEventListener('pause',()=>document.body.classList.remove('playing'));
+film.addEventListener('error',()=>document.getElementById('notice').hidden=false);
+</script>
+</body>
+</html>
