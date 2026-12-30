@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0d101a">
 <meta name="referrer" content="no-referrer">
 <title>理想 Vibe-2 · 星光接力｜词曲：不系　MV:拉少年下水</title>
-<meta name="description" content="一首歌，两条同时出发的旅程。坐上理想同学的车，看八颗星飞进副驾的八音盒。大连屏和双联屏都能同时看两个故事，还可以双人接星。">
+<meta name="description" content="跟着理想同学和车队一镜到底。双联屏单独打开时播放中控正片，配对后副驾同步开启八音盒的故事。大连屏同时看两条故事线。">
 <meta property="og:type" content="video.other">
 <meta property="og:title" content="理想 Vibe-2 · 星光接力">
 <meta property="og:description" content="你送星，我接住。和理想同学穿过一座会唱歌的像素城市。词曲：不系　MV:拉少年下水">
@@ -16,8 +16,8 @@
 <meta property="og:url" content="https://never5and.github.io/lixiang-vibe-2/duet/">
 <link rel="canonical" href="https://never5and.github.io/lixiang-vibe-2/duet/">
 <link rel="icon" href="spark.svg">
-<link rel="stylesheet" href="pixel.css?v=2">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="pixel.css?v=3">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" class="library" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -56,7 +56,7 @@
  <div id="theater">
   <div id="stage">
    <div id="aperture">
-    <div id="slab"><video id="movie" playsinline webkit-playsinline preload="metadata" aria-label="理想 Vibe-2 动画正片" disablepictureinpicture controlslist="nodownload noremoteplayback" poster="cover.jpg"></video></div>
+    <div id="slab"><video id="movie" playsinline webkit-playsinline preload="metadata" aria-label="理想 Vibe-2 动画正片" disablepictureinpicture controlslist="nodownload noremoteplayback"></video></div>
     <canvas id="second" aria-hidden="true"></canvas>
     <div id="seam" hidden></div>
     <div id="poster" class="poster"><div></div><div></div></div>
@@ -103,14 +103,15 @@
    <section id="manual" hidden>
     <p class="lead">一首歌，两条同时出发的旅程。</p>
     <p><b>大连屏</b>　一块超宽屏同时看两个故事，左边跟着车队穿过城市，右边看黄帽同学守护八音盒。两边紧贴，中间没有黑缝。</p>
-    <p><b>双联屏</b>　两块屏各开一个网页，点「两屏配对」，中控生成 4 位码，副驾输入加入。也可以在一个窗口预览，竖屏时上下排列。</p>
-    <p><b>接星星</b>　开关打开后，点左边的飞星送出，再点右边接住。竖屏时从上往下接。每颗星有两次机会，可单独接，也可以两个人接力。点画面空白处还能送一颗爱心。</p>
+    <p><b>双联屏</b>　单独打开时播放中控正片。两块屏都点「两屏配对」，中控准备好后，副驾扫码或输入四位码加入。退出联动会回到正片并暂停。</p>
+    <button id="preview" class="secondary rowwide">在一块屏上预览双画面</button>
+    <p><b>接星星</b>　独自看正片时，点一下飞星就能点亮这一站。两人一起玩时，中控点飞星送出，副驾点飞星接住。点画面空白处还能送爱心。</p>
     <p>轻触进度条下方的场景可重试，票根图标能保存本次旅程。普通播放会保留电影里的八盏星灯，不显示互动提示。</p>
     <div id="enhance" hidden>
-     <p><b>高清+</b>　大连屏与同屏播放可选高码率，保留齿轮、发光字和沿途景物的细节。两档都是 720p 60 帧。全片流量约 260 MB，建议在 Wi-Fi 下使用。</p>
+     <p><b>高清+</b>　大连屏和双画面预览可选高码率，保留齿轮、发光字和沿途景物的细节。两档都是 720p 60 帧。全片流量约 260 MB，建议在 Wi-Fi 下使用。</p>
      <button id="boost" class="secondary rowwide">切到高清+</button>
     </div>
-    <p class="fine" id="keys">空格播放或暂停　← / → 快退或快进 5 秒　F 全屏<br>A 送星　L 接星　M 静音　Esc 返回</p>
+    <p class="fine" id="keys">空格播放或暂停　← / → 快退或快进 5 秒　F 全屏<br><span id="keyGame">A 送星　L 接星</span>　M 静音　Esc 返回</p>
     <p class="fine">原曲《理想 Vibe-2》　<span>词曲：不系</span>　<span>MV:拉少年下水</span><br>请在车辆安全停好后观看或互动。网页只播放动画，不接入车辆控制。</p>
     <button id="try" class="primary rowwide">开启接星星</button>
    </section>
@@ -142,6 +143,6 @@
   </section>
  </div>
 </main>
-<noscript><p>请选择影片　<a href="Vibe-2_Duet_720p60.mp4">大连屏全景</a>　<a href="Vibe-2_Duet_720p60.mp4">双联屏同播</a></p></noscript>
-<script src="plate.js"></script><script src="stars.js"></script><script src="link.js"></script><script src="clarity.js?v=2"></script><script src="relay.js?v=2"></script><script src="player.js?v=2"></script>
+<noscript><p>请选择影片　<a href="Vibe-2_Duet_720p60.mp4">大连屏全景</a>　<a href="Vibe-2_Control_720p60.mp4">中控正片</a></p></noscript>
+<script src="plate.js"></script><script src="stars.js"></script><script src="link.js"></script><script src="clarity.js?v=2"></script><script src="relay.js?v=3"></script><script src="player.js?v=3"></script>
 </body></html>

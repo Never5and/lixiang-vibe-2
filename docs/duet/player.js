@@ -1,4 +1,5 @@
-/* 理想 Vibe-2. A single video clock for panoramic and side-by-side viewing.
+/* 理想 Vibe-2. 'duet' is the unpaired control film. Only panorama and
+   the explicit preview use the two-story video.
    For two browsers the control seat is the time authority, never a second audio source. */
 (function(){
 'use strict';
@@ -7,8 +8,8 @@ const config=new URLSearchParams(location.search),fragment=new URLSearchParams(l
 const app=$('app'),film=$('movie'),glass=$('aperture'),mirror=$('second'),mc=mirror.getContext('2d',{alpha:false});
 const sheet=document.querySelector('.sheet'),shade=$('shade'),nav=$('strip'),seek=$('seek');
 const tracks=window.VIBE_TRACKS;
-const mp4={panorama:'Duet',duet:'Duet',left:'Control',right:'Passenger'};
-const title={panorama:'大连屏',duet:'双联屏',left:'中控',right:'副驾'};
+const mp4={panorama:'Duet',preview:'Duet',duet:'Control',left:'Control',right:'Passenger'};
+const title={panorama:'大连屏',preview:'双画面预览',duet:'中控正片',left:'中控',right:'副驾'};
 const menu=['manual','pairing','chapterView','ticket','fault'];
 const labels=['落针','来信','海风','心跳','按键','乐园','惊喜','灯火'];
 const small=()=>matchMedia('(max-width:720px)').matches;
@@ -22,7 +23,7 @@ function textBtn(id,txt,icon){
  b.querySelector('use').setAttribute('href','#i-'+icon);
 }
 function pressed(id,check){$(id).setAttribute('aria-pressed',String(!!check))}
-let mode='',standalone='panorama',stack=false,started=false,playing=false,stuck=false,scrubbing=false,wasPlaying=false,ready=false;
+let mode='',stack=false,started=false,playing=false,stuck=false,scrubbing=false,wasPlaying=false,ready=false;
 let duration=11213/60,afterLoad=null,frameT=0,uiTime=0,stageSerial=0,swapping=false,scene=-2,lastStamp=-1;
 let forced=false,immersive=false,hideTimer,keepTimer,bufferTimer,toastTimer,panel='',lastFocus=null;
 let muted=false,wake=null,afterModal=false,remoteEnd=false,finished=false;
@@ -30,29 +31,31 @@ let wire=null,joinMode='live',seat='left',pin='',waiting=false,clock=null,epoch=
 let sentAt=0,desired=false,peerBusy=false,peerStamp=0,lastSnap=-1000,followAim=null,previousReport=0;
 let remoteBlocked=false,loadingRemote=false,lagPause=null;
 let retryMode='panorama',retryAt=0,pairSeek=0,ticketReturn=null;
-const paired=()=>!!(wire&&wire.active),other=()=>paired()&&mode==='right',solo=()=>mode==='left'||mode==='right';
+const paired=()=>!!(wire&&wire.active),other=()=>paired()&&mode==='right';
+const seatMode=()=>mode==='left'||mode==='right',single=()=>mp4[mode]!=='Duet';
+const position=()=>afterLoad!==null&&!ready?afterLoad:target();
 const rate=v=>{if(Math.abs(film.playbackRate-v)>.001)try{film.playbackRate=v}catch{}};
 const target=()=>Number.isFinite(film.currentTime)?film.currentTime:0;
 const game=new StarRelay(paintAwards,emitGame);
 const hasDetail=!!window.VibeDetail&&VibeDetail.supported();
 let detail=null,useDetail=hasDetail&&config.get('hq')==='1';
 function displayQuality(){
- $('quality').hidden=$('enhance').hidden=!hasDetail||solo();
+ $('quality').hidden=$('enhance').hidden=!hasDetail||single();
  $('boost').textContent=useDetail?'切回标准播放':'切到高清+';
  $('quality').title=useDetail?'正在高码率播放，点此切回标准':'开启高码率播放，适合 Wi-Fi';
- $('quality').setAttribute('aria-label',$('quality').title);pressed('quality',useDetail&&!solo());
+ $('quality').setAttribute('aria-label',$('quality').title);pressed('quality',useDetail&&!single());
 }
 function qualitySwitch(){
- if(solo()||!hasDetail)return;
+ if(single()||!hasDetail)return;
  const resume=playing||afterModal;
  if(panel)closePanel(false);
- const t=film.ended?0:target();
+ const t=film.ended?0:position();
  useDetail=!useDetail;
  applySource(mode,t,resume);
  toast(useDetail?'高清+  ·  高码率播放':'已切回标准播放',1450);
 }
 function normalQuality(){
- if(!detail||solo())return;
+ if(!detail||single())return;
  const t=target()||afterLoad||0,resume=playing||desired;
  useDetail=false;applySource(mode,t,resume);
  toast('高清+ 暂时不可用，已切回标准播放。',3400);
@@ -67,6 +70,7 @@ function message(t){
 }
 function setStarted(on){
  started=on;app.classList.toggle('started',started);$('poster').hidden=started;
+ $('seam').hidden=mode!=='preview'||!started;
  $('start').hidden=started||waiting;
  $('score').hidden=!game.enable||!started||waiting||!playing;
  if(started)return;
@@ -81,7 +85,7 @@ function refreshUI(){
  $('score').hidden=!game.enable||!started||waiting||!active;
  $('try').textContent=game.enable?'关闭接星星':'开启接星星';
  if(!started||active||waiting||stuck)message('');else message(done?'again':'play');
- $('start').querySelector('span').textContent=({panorama:'一起出发',duet:'同屏播放',left:'播放中控',right:'同步播放'})[mode]||'播放';
+ $('start').querySelector('span').textContent=({panorama:'一起出发',duet:'播放正片',preview:'同屏播放',left:'播放中控',right:'同步播放'})[mode]||'播放';
  $('start').hidden=started||waiting;
  $('pair').querySelector('span').textContent=paired()||clock||waiting?'退出联动':'两屏配对';
  pressed('pair',paired()||clock||waiting);
@@ -93,6 +97,9 @@ function refreshUI(){
  $('where').textContent=clock?'定时 · '+title[mode]:paired()?wire.name+' · '+title[mode]:'';
  $('where').parentElement.title=paired()?'往返约 '+Math.round(wire.rtt)+' 毫秒':'';
  $('game').title=game.enable?'关闭接星星':'开启接星星';
+ $('preview').hidden=seatMode();
+ $('preview').textContent=mode==='preview'?'返回中控正片':'在一块屏上预览双画面';
+ $('keyGame').textContent=mode==='duet'?'A 点亮星星':'A 送星　L 接星';
  displayQuality();
 }
 function awards(){
@@ -110,24 +117,27 @@ function paintAwards(){
  for(let i=0;i<8;i++){
   const a=!!(game.lights[0]&(1<<i)),b=!!(game.lights[1]&(1<<i));
   let btn=nav.children[i];if(!btn)continue;
-  btn.classList.toggle('got',game.enable&&a&&b);btn.classList.toggle('one',game.enable&&a!==b);
-  $('markers').children[i].classList.toggle('got',game.enable&&(a||b));
+  const main=mode==='duet';
+  btn.classList.toggle('got',game.enable&&a&&(main||b));btn.classList.toggle('one',game.enable&&!main&&a!==b);
+  $('markers').children[i].classList.toggle('got',game.enable&&(a||(!main&&b)));
  }
  paintCaption();
 }
 function paintCaption(){
  const copy={
   panorama:'左边跟着车队，右边的八音盒等你点亮。',
-  duet:stack?'上方跟着车队，下方守着八音盒。':'左边跟着车队，右边守着八音盒。',
+  duet:'跟着理想同学出发。配对后，副驾同步播放八音盒的故事。',
+  preview:stack?'上方跟着车队，下方守着八音盒。':'左边跟着车队，右边守着八音盒。',
   left:'中控播放原声，和副驾一起出发。',right:'副驾守着八音盒，声音由中控播放。'};
  const active=game.enable;
- $('headline').textContent=active?'接星星 '+game.count+' / 8':'星光接力';
+ $('headline').textContent=active?'接星星 '+game.count+' / 8':mode==='duet'?'中控正片':mode==='preview'?'双画面预览':'星光接力';
  $('caption').textContent=active?(
   clock?'跟着本屏的星星点按，定时模式各自计分。':
+  mode==='duet'?'点一下飞星就能点亮这一站，一共有八颗星。':
   mode==='left'?'点飞星送给副驾，点空白处送爱心。':mode==='right'?'点飞星帮理想同学接住，点空白处送爱心。':
   stack?'先点上面的星星送出，再到下面接住。':'先点左边的星星送出，再到右边接住。'
  ):copy[mode];
- $('format').textContent=(solo()?'16:9':mode==='duet'?'2 × 16:9':'32:9')+'  ·  '+(useDetail&&!solo()?'720P+':'720P')+' / 60';
+ $('format').textContent=(single()?'16:9':mode==='preview'?'2 × 16:9':'32:9')+'  ·  '+(useDetail&&!single()?'720P+':'720P')+' / 60';
 }
 function progress(t,force=false){
  if(scrubbing&&!force)return;
@@ -179,7 +189,8 @@ function showChrome(delay=2440){
  }
 }
 function autoWide(){
- return innerWidth/Math.max(1,innerHeight)>=2.36||innerWidth>innerHeight&&(innerHeight<=540||solo());
+ const ratio=innerWidth/Math.max(1,innerHeight);
+ return ratio>=2.36||mode==='duet'&&ratio>=1.66||ratio>1&&(innerHeight<=540||seatMode());
 }
 const nativeScreen=()=>document.fullscreenElement||document.webkitFullscreenElement;
 const canExpand=()=>!!(document.fullscreenEnabled&&app.requestFullscreen||document.webkitFullscreenEnabled&&app.webkitRequestFullscreen);
@@ -189,12 +200,12 @@ function fit(){
  const area=$('stage'),W=immerseWidth(),H=immersive?app.clientHeight:Math.max(230,innerHeight-(small()?218:214));
  function immerseWidth(){return immersive?app.clientWidth:area.clientWidth}
  const tall=innerWidth<innerHeight*.99;
- stack=mode==='duet'&&tall;
+ stack=mode==='preview'&&tall;
  app.classList.toggle('stack',stack);
- let ratio=stack?8/9:solo()?16/9:32/9;
+ let ratio=stack?8/9:single()?16/9:32/9;
  const w=Math.max(1,Math.min(W,ratio*H));
  glass.style.width=w+'px';glass.style.height=w/ratio+'px';
- const extra=mode==='duet'&&started;
+ const extra=mode==='preview'&&started;
  $('seam').hidden=!extra;
  if(stack){
   const x=Math.min(1280,Math.max(320,Math.round(w*Math.min(2,devicePixelRatio||1))));
@@ -241,19 +252,19 @@ function closePanel(resume=true){
  if(prior==='chapterView')$('stations').insertBefore(nav,$('stations').querySelector('footer'));
  if(lastFocus&&document.contains(lastFocus)&&!lastFocus.hidden)try{lastFocus.focus({preventScroll:true})}catch{}
  if(prior==='pairing'&&waiting&&!clock)leave(true);
- if(prior==='pairing'&&!solo()&&!waiting){
+ if(prior==='pairing'&&!seatMode()&&!waiting){
   if(!film.getAttribute('src'))applySource(mode,afterLoad||0,false);
   else address(mode);
  }
  if(prior==='ticket'&&ticketReturn!==null){
   const t=ticketReturn;ticketReturn=null;
-  applySource(standalone,t,false);
+  applySource('duet',t,false);
  }
  if(afterModal&&resume&&!film.ended&&!waiting)cmd('play');
  afterModal=false;showChrome();
 }
 function failure(detail){
- retryMode=solo()?standalone:mode;retryAt=target();updateStuck(false);
+ retryMode=seatMode()?'duet':mode;retryAt=position();updateStuck(false);
  if(wire||clock){disconnect();detail+=' 已退出联动，重试后可以重新配对。'}
  $('problem').textContent=detail;$('fallback').href=src(retryMode);
  showPanel('fault','暂时没能开场',false);
@@ -261,13 +272,13 @@ function failure(detail){
 function openTicket(ended=false){
  if(panel&&panel!=='ticket')return;
  if(!ended&&clock&&playing){toast('定时播放仍在继续，片尾可以保存车票。');return}
- const from=mode==='panorama'?'大连屏 · 星光接力':clock?'定时合拍 · '+title[mode]:'双联屏 · 星光接力';
+ const from=mode==='panorama'?'大连屏 · 星光接力':mode==='duet'?'双联屏 · 中控正片':clock?'定时合拍 · '+title[mode]:'双联屏 · 星光接力';
  $('stub').removeAttribute('src');$('take').removeAttribute('href');$('take').hidden=false;
  $('fare').textContent=(game.enable||game.count)?(game.duets===8?'八次接力全部完成，八盏星灯一起亮了。':game.count===8?'八颗星都点亮了！保存这张车票吧。':'这一程点亮了 '+game.count+' 颗星。'):'从第一声落针到阁楼圆窗，欢迎回家。';
- $('missing').hidden=!game.enable||game.duets===8||!!clock;
+ $('missing').hidden=!game.enable||(mode==='duet'?game.count===8:game.duets===8)||!!clock;
  $('missing').textContent=game.count===8?'回去补齐双人接力':'回到漏掉的星星';
  showPanel('ticket',ended?'到家啦':'星光车票',!ended);
- game.ticket(from,!!clock&&!paired()).then(url=>{
+ game.ticket(from,mode==='duet'||!!clock&&!paired()).then(url=>{
   $('stub').src=url;$('take').href=url;
  }).catch(()=>{$('fare').textContent='此浏览器无法保存图片，仍可重播影片。';$('take').hidden=true});
 }
@@ -275,13 +286,16 @@ function setGame(value,tell=true){
  game.set(value);refreshUI();
  if(paired()&&tell){wire.send(['game',+value]);report()}
  if(tell&&value){
-  if(started&&playing)game.hint(mode==='right'?'看见星星时，点一下接住':mode==='left'?'点一下飞星送给副驾':stack?'先在上面点，再到下面接':'先点左边，再到右边接',2100);
+  if(mode==='duet'){
+   const tip='点一下飞星，点亮这一站';
+   if(started&&playing)game.hint(tip,2100);else toast(tip,2400);
+  }else if(started&&playing)game.hint(mode==='right'?'看见星星时，点一下接住':mode==='left'?'点一下飞星送给副驾':stack?'先在上面点，再到下面接':'先点左边，再到右边接',2100);
   else toast(mode==='right'?'点飞星接住，点空白处送爱心。':mode==='left'?'点飞星送出，点空白处送爱心。':stack?'先点上面的星星，再到下面接。':'先点左边的星星，再到右边接。',2600);
  }
 }
 function strips(){
  Array.from(nav.children).forEach((btn,i)=>{
-  const b=mode==='right'||!solo()&&[1,2,5,6].includes(i);
+  const b=mode==='right'||!single()&&[1,2,5,6].includes(i);
   btn.style.setProperty('--filmstrip',b?'url("stamps-right.jpg")':'url("stamps-left.jpg")');
  });
 }
@@ -289,62 +303,65 @@ function address(next){
  if(!location.protocol.startsWith('http'))return;
  try{
   let u=new URL(location.href);u.hash='';u.searchParams.set('mode',next);
-  if(useDetail)u.searchParams.set('hq','1');else u.searchParams.delete('hq');
+  if(useDetail&&mp4[next]==='Duet')u.searchParams.set('hq','1');else u.searchParams.delete('hq');
   if(next==='pair'&&seat==='right')u.searchParams.set('seat',seat);else u.searchParams.delete('seat');
   if(next==='pair'&&joinMode==='clock')u.searchParams.set('join',joinMode);else u.searchParams.delete('join');
   if(u.href!==location.href)history.replaceState(null,'',u);
  }catch{}
 }
+function selectView(next){
+ mode=next;app.dataset.mode=mode;
+ pressed('pan',mode==='panorama');pressed('duo',mode!=='panorama');
+ film.setAttribute('aria-label','理想 Vibe-2 · '+title[mode]);
+ $('direct').href=src(mode);strips();
+}
 function applySource(next,t=0,resume=false){
  stageSerial++;const job=stageSerial;
+ // Keep the same buffered control film when joining or leaving the other seat.
+ const reuse=mp4[next]==='Control'&&!film.error&&film.getAttribute('src')===src(next);
  if(detail){detail.close();detail=null}
  clearTimeout(bufferTimer);$('spinner').hidden=true;
- ready=false;swapping=true;playing=false;stuck=false;frameT=0;remoteEnd=finished=false;
- film.pause();rate(1);game.clear();mode=next;app.dataset.mode=mode;
- if(!solo())standalone=mode;
+ ready=reuse&&film.readyState>=1;swapping=!ready;playing=desired=false;stuck=false;frameT=t;remoteEnd=finished=false;
+ film.pause();rate(1);game.clear();selectView(next);
  film.muted=mode==='right'||muted;film.defaultMuted=film.muted;
- film.poster=solo()?mode+'.jpg':'cover.jpg';$('direct').href=src(mode);
- $('loaded').style.width='0';afterLoad=t>0?t:null;
- // A seat URL has no wide media source until the pairing dialog is dismissed.
- // In some mobile browsers preload="none" alone still makes a range request.
- const defer=job===1&&config.get('mode')==='pair'&&!solo()&&!resume;
+ film.poster=single()?(mode==='right'?'right.jpg':'left.jpg'):'cover.jpg';
+ $('loaded').style.width='0';afterLoad=t>0&&!ready?t:null;
+ // A direct invitation loads no film until a seat is chosen or the dialog is closed.
+ const defer=job===1&&config.get('mode')==='pair'&&!seatMode()&&!resume;
  if(defer)film.preload='none';
- if(!defer&&useDetail&&!solo()){
+ if(!defer&&useDetail&&!single()){
   try{detail=new VibeDetail(film,t,()=>{if(job===stageSerial)normalQuality()})}catch{useDetail=false}
  }
  if(!detail&&!defer){
-  film.preload=solo()?'auto':'metadata';
-  film.src=src(mode);
+  film.preload=seatMode()||t>0||resume?'auto':'metadata';
+  if(!reuse)film.src=src(mode);
  }
- pressed('pan',mode==='panorama');pressed('duo',mode==='duet'||solo());
- strips();
  setStarted(t>.025||resume);progress(t,true);fit();refreshUI();showChrome();
- if(!solo())address(next);
+ if(!seatMode()&&!defer)address(next);
  if(defer)return;
- if(t>0)try{film.currentTime=t}catch{}
+ if(reuse?Math.abs(target()-t)>.008:t>0)try{film.currentTime=t}catch{}
+ if(reuse)bufferRange();
  if(resume)play();
  setTimeout(()=>{if(stageSerial===job&&!ready&&started&&!film.error)updateStuck(true)},900);
 }
 function switchMode(next){
- if(mode===next&&!solo())return;
- if(!solo()&&!clock&&!waiting&&!wire){
-  // Both layouts read the exact same decoded frame. No reload when changing the bezel.
-  mode=standalone=next;app.dataset.mode=mode;
-  pressed('pan',mode==='panorama');pressed('duo',mode==='duet');fit();refreshUI();showChrome();
-  address(next);
-  return;
- }
- const resume=playing&&!film.ended&&!waiting;
- let t=film.ended?0:target();
+ if(mode===next&&!seatMode())return;
+ const resume=(playing||afterModal)&&!film.ended&&!waiting;
+ const t=film.ended?0:position();
  if(wire||clock||waiting)disconnect();
  if(panel)closePanel(false);
+ if(!single()&&mp4[next]===mp4[mode]){
+  selectView(next);fit();refreshUI();showChrome();address(next);
+  if(resume&&!playing)play();
+  return;
+ }
  applySource(next,t,resume);
 }
 function play(){
  if(waiting&&!clock)return;
  finished=remoteEnd=false;
  if(film.ended||target()>duration-.025){film.currentTime=0;frameT=0}
- if(!started){clearTimeout(toastTimer);$('toast').hidden=true;setStarted(true);$('seam').hidden=mode!=='duet';drawMirror()}
+ if(!started){clearTimeout(toastTimer);$('toast').hidden=true;setStarted(true);drawMirror()}
  desired=true;
  if(peerBusy&&paired()&&mode==='left'){refreshUI();return}
  const job=stageSerial;
@@ -377,7 +394,7 @@ function jump(t,resume=playing){
  if(other()){wire.send(['jump',t,+resume]);return}
  if(panel)closePanel(false);
  finished=remoteEnd=false;
- game.clear();setStarted(true);$('seam').hidden=mode!=='duet';
+ game.clear();setStarted(true);
  if(!ready)afterLoad=t;
  frameT=t;try{film.currentTime=t}catch{}
  progress(t,true);
@@ -451,7 +468,7 @@ function pairPanel(s='left',seed=''){
  showInvite(false);
  joinMode=config.get('join')==='clock'?'clock':'live';
  seat=s;
- pairSeek=film.ended?0:!film.getAttribute('src')&&afterLoad?afterLoad:target();
+ pairSeek=film.ended?0:position();
  $('code').value=cleanCode(seed);$('join').disabled=false;
  for(const id of ['routeLive','routeClock','seatL','seatR','refresh','code'])$(id).disabled=false;
  leftPin();showPanel('pairing','两屏配对');
@@ -486,19 +503,19 @@ function disconnect(cancel=true){
  $('stopWait').hidden=false;$('hold').hidden=true;rate(1);setStarted(started);refreshUI();
 }
 function leave(tell=false){
- const t=(!waiting&&started&&!film.ended)?target():pairSeek;
+ const t=film.ended||finished||remoteEnd?0:!waiting&&started?position():pairSeek;
  pause();disconnect();if(panel)closePanel(false);
- applySource(standalone,t,false);if(tell)toast('已退出联动。');
+ applySource('duet',t,false);if(tell)toast('已退出联动，回到中控正片。');
 }
 function pairError(detail){
- const t=film.ended||remoteEnd||finished?0:started&&!waiting?target():pairSeek;
+ const t=film.ended||remoteEnd||finished?0:started&&!waiting?position():pairSeek;
  pause();disconnect(false);
  // The other viewer may close first. Keep this ticket and its download alive.
  if(panel==='ticket'){
   ticketReturn=t;toast('另一屏已离开，车票仍可保存。',3200);return;
  }
  if(panel)closePanel(false);
- applySource(standalone,t,false);
+ applySource('duet',t,false);
  toast(detail,4100);
 }
 function join(){
@@ -829,6 +846,7 @@ $('try').onclick=()=>{closePanel();setGame(!game.enable)};
 $('quality').onclick=$('boost').onclick=qualitySwitch;
 $('chapterButton').onclick=()=>showPanel('chapterView','选择场景');
 $('pan').onclick=()=>switchMode('panorama');$('duo').onclick=()=>switchMode('duet');
+$('preview').onclick=()=>switchMode(mode==='preview'?'duet':'preview');
 $('start').onclick=e=>{e.stopPropagation();cmd('play')};
 $('toggle').onclick=toggle;
 $('mute').onclick=()=>{
@@ -848,8 +866,8 @@ $('code').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();join()}};
 $('earlier').onclick=()=>trim(-40);$('later').onclick=()=>trim(40);
 $('repeat').onclick=replay;
 $('missing').onclick=()=>{
- const both=game.count===8;
- const i=tracks.findIndex((g,j)=>!(((both?game.lights[0]&game.lights[1]:game.lights[0]|game.lights[1]))&(1<<j)));
+ const done=mode==='duet'?game.lights[0]:game.count===8?game.lights[0]&game.lights[1]:game.lights[0]|game.lights[1];
+ const i=tracks.findIndex((g,j)=>!(done&(1<<j)));
  closePanel(false);jump(Math.max(0,tracks[Math.max(i,0)].b-.936),true);
 };
 $('retry').onclick=()=>{closePanel(false);applySource(retryMode,retryAt,true)};
@@ -924,7 +942,8 @@ document.body.classList.toggle('touch',hasTouch);
 awards();
 if('requestVideoFrameCallback'in film)film.requestVideoFrameCallback(filmframe);
 let requested=config.get('mode')||'';
-const initial=(requested==='duet'||requested==='dual'||(!requested&&innerHeight>innerWidth*1.1))?'duet':'panorama';
+const defaultWide=!requested&&innerWidth>=innerHeight*2.36;
+const initial=requested==='preview'?'preview':(requested==='panorama'||defaultWide)?'panorama':'duet';
 muted=config.get('mute')==='1';
 const at=clamp(0,186,Number(config.get('t'))||0);
 applySource(initial,at,false);setGame(config.get('game')==='1',false);

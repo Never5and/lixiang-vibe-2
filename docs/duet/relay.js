@@ -35,8 +35,9 @@ class StarRelay {
   this.refresh();
  }
  refresh(){
-  this.count=bitcount(this.lights[0]|this.lights[1]);
-  this.duets=bitcount(this.lights[0]&this.lights[1]);
+  const main=this.layout==='duet';
+  this.count=bitcount(main?this.lights[0]:this.lights[0]|this.lights[1]);
+  this.duets=main?0:bitcount(this.lights[0]&this.lights[1]);
   $('scoreText').textContent=this.count+' / 8';
   this.change(this.count,this.duets);
  }
@@ -50,13 +51,15 @@ class StarRelay {
  }
  reset(){this.clear();this.setLights(0,0)}
  fit(mode,stack){
+  const changed=this.layout!==mode;
   this.layout=mode;this.stack=stack;
   const b=this.box.getBoundingClientRect();
   this.w=b.width;this.h=b.height;this.hp=this.stack?this.h*.5:this.h;
   const d=Math.min(window.devicePixelRatio||1,2,2900/Math.max(1,b.width),1750/Math.max(1,b.height));
   this.el.width=Math.max(1,Math.round(b.width*d));this.el.height=Math.max(1,Math.round(b.height*d));
   this.ctx.setTransform(this.el.width/Math.max(1,b.width),0,0,this.el.height/Math.max(1,b.height),0,0);
-  this.who=mode==='left'?0:mode==='right'?1:-1;this.dirty=false;
+  this.who=mode==='left'||mode==='duet'?0:mode==='right'?1:-1;this.dirty=false;
+  if(changed)this.refresh();
  }
  point(x,y,side){
   if(this.who!==-1)return [(2*x-this.who)*this.w,y*this.hp];
@@ -67,6 +70,7 @@ class StarRelay {
   const i=tracks.findIndex(s=>s.b+.055<t&&s.e-.045>t);
   if(i<0)return null;
   const g=tracks[i],side=Number(t>=g.c);
+  if(this.layout==='duet'&&side===1)return null;
   const f=Math.min(g.s.length/3-1.001,Math.max(0,(t-g.b)*60));
   const k=Math.floor(f),m=3*k;
   const unit=p=>lerp(g.s[m+p],g.s[m+p+3],f-k)/10000;
@@ -84,10 +88,11 @@ class StarRelay {
   const bit=1<<i;
   if(this.lights[side]&bit)return;
   this.lights[side]|=bit;this.refresh();
-  const both=!!(this.lights[1-side]&bit);
+  const both=this.layout!=='duet'&&!!(this.lights[1-side]&bit);
   if(this.enable){
    if(p)this.burst(p.x,p.y,tracks[i].dye,both);
-   if(remote){
+   if(this.layout==='duet')this.hint('已点亮  ·  '+tracks[i].key,900);
+   else if(remote){
     if(both)this.hint('接力成功  ·  '+tracks[i].key,1200);
     else this.hint(side?'副驾接住了':'星星正飞向你',1050);
    }else{
@@ -114,7 +119,7 @@ class StarRelay {
     return;
    }
   }
-  if(manual){this.hint(keyboard?'等星星飞到副驾再接住':'星星出现时按 A 送出',1200);return}
+  if(manual){this.hint(this.layout==='duet'?'星星出现时按 A 点亮':keyboard?'等星星飞到副驾再接住':'星星出现时按 A 送出',1200);return}
   const now=performance.now();if(now-this.allow<365)return;
   this.allow=now;
   let side=this.who===-1?(this.stack?Number(y>=this.hp):Number(x>=this.w*.5)):this.who;
@@ -154,7 +159,7 @@ class StarRelay {
    const event=p.i*2+side;
    if(event!==this.lasthint){
     this.lasthint=event;
-    if(p.i===0||!this.count||this.who===side&&p.i===1)this.hint(side?'点飞星接住':'点飞星送出',1060);
+    if(p.i===0||!this.count||this.who===side&&p.i===1)this.hint(this.layout==='duet'?'点亮飞星':side?'点飞星接住':'点飞星送出',1060);
    }
   }
   const live=[];
@@ -223,7 +228,7 @@ class StarRelay {
   font(!this.enable&&!this.count?'一镜到底   /   03:07':both,w-68,620,40,o,'right');
   ctx.strokeStyle='#856048';ctx.lineWidth=2;ctx.setLineDash([9,12]);ctx.beginPath();ctx.moveTo(40,682);ctx.lineTo(w-40,682);ctx.stroke();ctx.setLineDash([]);
   for(let i=0;i<8;i++){
-   const cx=(i+.5)*173+58,a=this.lights[0]&1<<i,b=this.lights[1]&1<<i;
+   const cx=(i+.5)*173+58,a=this.lights[0]&1<<i,b=this.layout==='duet'?0:this.lights[1]&1<<i;
    const on=a||b||(!this.count&&!this.enable);
    stamp(ctx,cx,760,88,on?band:'#d0b484');
    stamp(ctx,cx,757,68,on?(a&&b?'#ff8e37':b?'#43bfad':'#ffce47'):'#ffe8ba');
