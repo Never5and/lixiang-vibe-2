@@ -225,7 +225,7 @@ class StarRelay {
   font(where,68,620,42,band);
   font('稳稳地接住你   /   MV：拉少年下水',w-68,522,41,band,'right');
   const both=independent?'本屏点亮 '+this.count+' 颗心':this.count+' 颗心    '+this.duets+' 次双人接力';
-  font(!this.enable&&!this.count?'一镜到底   /   01:43':both,w-68,620,40,o,'right');
+  font(!this.enable&&!this.count?'一镜到底   /   01:31':both,w-68,620,40,o,'right');
   ctx.strokeStyle='#856048';ctx.lineWidth=2;ctx.setLineDash([9,12]);ctx.beginPath();ctx.moveTo(40,682);ctx.lineTo(w-40,682);ctx.stroke();ctx.setLineDash([]);
   for(let i=0;i<8;i++){
    const cx=(i+.5)*173+58,a=this.lights[0]&1<<i,b=this.layout==='duet'?0:this.lights[1]&1<<i;

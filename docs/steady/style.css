@@ -391,6 +391,8 @@ body:not(.immersive) #chapterButton{display:none}
 }
 
 
+/* Show the very first key press without a title bar or seek bar over the film. */
+.immersive #app.hiddenUi.cleanStart #bar,.immersive #app.hiddenUi.cleanStart #console{transition:none}
 /* Contact printer colours */
 .credit span:last-child{color:#ffe294}
 #game[aria-pressed=true] svg,.stop.got .print svg{color:#ff7480}

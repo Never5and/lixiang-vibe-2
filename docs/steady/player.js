@@ -18,14 +18,14 @@ const hasTouch=matchMedia('(pointer:coarse)').matches;
 const pad=num=>('0'+Math.floor(num)).slice(-2);
 function mmss(val){if(!Number.isFinite(val)||val<0)val=0;return pad(val/60)+':'+pad(val%60)}
 function prettyDate(n){const d=new Date(n);return [d.getHours(),d.getMinutes(),d.getSeconds()].map(pad).join(':')}
-function src(mode){return mediaRoot+'Steady_'+mp4[mode]+'_720p60.mp4'}
+function src(mode){return mediaRoot+'Steady_'+mp4[mode]+'_720p60.mp4'+(VibeWire.online?'?v=6':'')}
 function textBtn(id,txt,icon){
  const b=$(id);b.title=txt;b.setAttribute('aria-label',txt);
  b.querySelector('use').setAttribute('href','#i-'+icon);
 }
 function pressed(id,check){$(id).setAttribute('aria-pressed',String(!!check))}
 let mode='',stack=false,started=false,playing=false,stuck=false,scrubbing=false,wasPlaying=false,ready=false;
-let duration=6200/60,afterLoad=null,frameT=0,uiTime=0,stageSerial=0,swapping=false,scene=-2,lastStamp=-1;
+let duration=5458/60,afterLoad=null,frameT=0,uiTime=0,stageSerial=0,swapping=false,scene=-2,lastStamp=-1;
 let forced=false,immersive=false,hideTimer,keepTimer,bufferTimer,toastTimer,panel='',lastFocus=null;
 let muted=false,wake=null,afterModal=false,remoteEnd=false,finished=false;
 let wire=null,joinMode='live',seat='left',pin='',waiting=false,clock=null,epoch=0;
@@ -191,7 +191,16 @@ function tick(t){
  }
  requestAnimationFrame(tick);
 }
+function playbackControls(delay){
+ if(immersive&&playing&&!panel&&!waiting&&!scrubbing&&film.currentTime<.55){
+  clearTimeout(hideTimer);
+  app.classList.add('hiddenUi','cleanStart');
+  return;
+ }
+ showChrome(delay);
+}
 function showChrome(delay=2440){
+ app.classList.remove('cleanStart');
  clearTimeout(hideTimer);app.classList.remove('hiddenUi');
  if(immersive&&playing&&!panel&&!waiting&&!scrubbing&&document.visibilityState!=='hidden'){
   hideTimer=setTimeout(()=>{if(!panel&&!waiting&&playing&&!scrubbing)app.classList.add('hiddenUi')},delay)
@@ -306,7 +315,7 @@ function strips(){
  Array.from(nav.children).forEach((btn,i)=>{
   const b=mode==='right'||!single()&&[1,2,5,6].includes(i);
   if(mediaRoot||VibeWire.online){
-   const card='stamps-'+(b?'right':'left')+'.jpg';
+   const card='stamps-'+(b?'right':'left')+'.jpg'+(VibeWire.online?'?v=6':'');
    const stripURL=new URL(mediaRoot+card,document.baseURI);
    btn.style.setProperty('--filmstrip','url("'+stripURL.href+'")');
   }else btn.style.setProperty('--filmstrip',b?'url("stamps-right.jpg")':'url("stamps-left.jpg")');
@@ -382,7 +391,7 @@ function play(){
  let p;
  try{p=film.play()}catch(e){playFail(e,job);return}
  if(p&&p.catch)p.catch(e=>playFail(e,job));
- playing=true;refreshUI();if(film.readyState<3)updateStuck(true);showChrome(game.enable?1100:2240);
+ playing=true;refreshUI();if(film.readyState<3)updateStuck(true);playbackControls(game.enable?1100:2240);
 }
 function playFail(e,job){
  if(job!==stageSerial||e&&e.name==='AbortError')return;
@@ -769,7 +778,7 @@ function partnerPulse(){
 // Events and controls. Pointer positions are always relative to the optical gate.
 function onReady(){
  ready=true;swapping=false;
- duration=Number.isFinite(film.duration)?film.duration:6200/60;
+ duration=Number.isFinite(film.duration)?film.duration:5458/60;
  seek.max=duration;$('total').textContent=mmss(Math.round(duration));
  if(afterLoad!=null&&Math.abs(target()-afterLoad)>.06)try{film.currentTime=afterLoad}catch{}
  afterLoad=null;progress(target(),true);bufferRange();drawMirror();
@@ -781,7 +790,7 @@ film.addEventListener('progress',bufferRange);
 film.addEventListener('playing',()=>{
  if(waiting){film.pause();return}
  stuck=false;playing=true;desired=true;updateStuck(false);setStarted(true);
- refreshUI();showChrome(game.enable?765:2080);report();stay(true);
+ refreshUI();playbackControls(game.enable?765:2080);report();stay(true);
  if(loadingRemote&&other()){loadingRemote=false;wire.send(['buffer',0])}
 });
 film.addEventListener('canplay',()=>{

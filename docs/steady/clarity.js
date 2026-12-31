@@ -37,7 +37,7 @@ class VibeDetail {
    const a=this.abort=new AbortController();
    const timer=setTimeout(()=>a.abort(),trial?8700:11500);
    try{
-    const rev='';
+    const rev=VibeWire.online?'?v=6':'';
     const r=await fetch((document.body.dataset.mediaRoot||'')+'plus/'+name+rev,{credentials:'omit',signal:a.signal,referrerPolicy:'no-referrer'});
     if(!r.ok)throw Error();
     const result=n?await r.arrayBuffer():await r.json();
@@ -65,7 +65,7 @@ class VibeDetail {
   try{
    this.buffer=this.source.addSourceBuffer(mime);
    const index=this.index=await this.get('index.json');
-   if(index.fps!==60||index.total!==6200||index.codec!=='avc1.64002A'||!index.pieces.length||index.pieces.length>130)throw Error();
+   if(index.fps!==60||index.total!==5458||index.codec!=='avc1.64002A'||!index.pieces.length||index.pieces.length>130)throw Error();
    this.stop=index.total/index.fps;
    this.source.duration=this.stop;
    const h=await this.get('head.mp4',index.init[0]);
