@@ -182,12 +182,20 @@ function filmframe(t,meta){
  frameT=meta.mediaTime;drawMirror();
  if('requestVideoFrameCallback'in film)film.requestVideoFrameCallback(filmframe);
 }
+function visibleTime(stamp){
+ return Math.abs(frameT-stamp)<.064 ? frameT : stamp;
+}
+function relayInput(x,y,key=-1){
+ // A seek may finish before the next overlay repaint on the other screen.
+ game.t=visibleTime(target());
+ game.touch(x,y,key);
+}
 function tick(t){
  if(playing&&started&&!film.paused){
   const stamp=target();
   if(stack&&!('requestVideoFrameCallback'in film))drawMirror();
   if(t-uiTime>31){progress(stamp);uiTime=t}
-  if(game.enable)game.draw(Math.abs(frameT-stamp)<.064?frameT:stamp,!waiting&&!stuck&&!scrubbing);
+  if(game.enable)game.draw(visibleTime(stamp),!waiting&&!stuck&&!scrubbing);
  }
  requestAnimationFrame(tick);
 }
@@ -345,7 +353,7 @@ function applySource(next,t=0,resume=false){
  if(detail){detail.close();detail=null}
  clearTimeout(bufferTimer);$('spinner').hidden=true;
  ready=reuse&&film.readyState>=1;swapping=!ready;playing=desired=false;stuck=false;frameT=t;remoteEnd=finished=false;
- film.pause();rate(1);game.clear();selectView(next);
+ film.pause();clearGlide();rate(1);game.clear();selectView(next);
  film.muted=mode==='right'||muted;film.defaultMuted=film.muted;
  film.poster=mediaRoot+(single()?(mode==='right'?'right.jpg':'left.jpg'):'cover.jpg');
  $('loaded').style.width='0';afterLoad=t>0&&!ready?t:null;
@@ -407,7 +415,7 @@ function playFail(e,job){
 }
 function pause(stall=false){
  if(!stall)desired=false;
- film.pause();playing=false;rate(1);showChrome();refreshUI();updateStuck(false);stay(false);
+ film.pause();playing=false;clearGlide();rate(1);showChrome();refreshUI();updateStuck(false);stay(false);
  if(!stall)game.clear();
 }
 function jump(t,resume=playing){
@@ -662,24 +670,52 @@ function holdPeer(flag){
  }else if(desired&&!film.ended)cueAfterSeek(target());
  report(true);
 }
+// A 60 Hz decoder benefits from a stable playback clock. Measure the
+// sustained phase error instead of chasing every noisy currentTime read.
+let glideAt=0,glideGap=0,glideRate=1,glideChange=0;
+function clearGlide(){
+ glideAt=glideChange=0;glideGap=0;glideRate=1;
+}
+function glide(gap){
+ const tick=now();
+ const dt=tick-glideAt;
+ if(dt>480||!glideAt){
+  glideGap=gap;glideAt=tick;glideChange=tick;glideRate=1;
+  rate(1);return
+ }
+ if(dt<26)return;
+ glideAt=tick;glideGap+=(1-Math.exp(-dt/145))*(gap-glideGap);
+ const a=Math.abs(glideGap),direction=Math.sign(glideGap);
+ if(tick-glideChange<168&&a<.065)return;
+ let speed=1;
+ const correcting=(glideRate-1)*direction>0;
+ if(a > (correcting ? .006 : .019)){
+  const step=a > .064 ? .058 : a > .034 ? .032 : .016;
+  speed=1+step*direction;
+ }
+ if(speed!==glideRate){glideChange=tick;glideRate=speed;rate(speed)}
+}
 function correct(t,run,force=false,limit=.134){
  if(!ready||film.error)return;
  const here=target(),aim=clamp(0,duration-.004,t),gap=aim-here;
  if(!run){
   if(!film.paused)pause();
   if(!film.seeking&&Math.abs(gap)>.032||force&&Math.abs(gap)>.014)try{film.currentTime=aim;frameT=aim;progress(aim,true)}catch{}
-  rate(1);return;
+  clearGlide();rate(1);return;
  }
  // A stalled receiver is waiting for bytes, not falling behind its clock.
  // Seeking the empty buffer here can swallow the waiting event and skip a handoff.
  if(other()&&(loadingRemote||stuck&&!film.paused&&film.readyState<3))return;
  const delta=Math.abs(gap);
  if((force&&delta>.045||delta>limit&&now()-lastSnap>492)&&!film.seeking){
-  rate(1);lastSnap=now();frameT=aim;
+  rate(1);lastSnap=now();clearGlide();frameT=aim;
   try{film.currentTime=aim}catch{}
  }else if(!film.seeking){
-  const factor=mode==='right'?.073:.026;
-  rate(delta<.012?1:1+clamp(-factor,factor,gap*.94));
+  if(mode==='right'&&!clock)glide(gap);
+  else {
+   const factor=mode==='right'?.073:.026;
+   rate(delta<.012?1:1+clamp(-factor,factor,gap*.94));
+  }
  }
  if(film.paused&&!remoteBlocked&&aim<duration-.028&&!(film.ended&&aim>duration-.51))play();
 }
@@ -858,7 +894,7 @@ window.addEventListener('keydown',e=>{
  else if(k==='m')$('mute').click();
  else if(k==='arrowright'||k==='arrowleft')jump(target()+(k==='arrowright'?5:-5));
  else if(k==='g')setGame(!game.enable);
- else if((k==='a'||k==='l')&&game.enable&&playing){if(!e.repeat)game.touch(0,0,k==='a'?0:1)}
+ else if((k==='a'||k==='l')&&game.enable&&playing){if(!e.repeat)relayInput(0,0,k==='a'?0:1)}
  else return;
  e.preventDefault();
 });
@@ -901,7 +937,7 @@ glass.addEventListener('pointerdown',e=>{
  const box=glass.getBoundingClientRect();
  const x=e.clientX-box.left,y=e.clientY-box.top;
  if(game.enable&&playing&&!stuck){
-  game.touch(x,y);
+  relayInput(x,y);
   if(immersive){
    const p=game.current(game.t);
    if(!p||Math.hypot(x-p.x,y-p.y)>p.r*1.61+18)showChrome(1650);
