@@ -1,0 +1,10 @@
+#songs{display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--paper);white-space:nowrap;flex-shrink:0;touch-action:manipulation}
+#songs svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#songs:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+#songs:hover{background-color:#ffffff16}
+.navend{white-space:nowrap}
+@media(max-width:1060px){#songs{height:40px;width:40px;padding:0}#songs span{display:none}}
+@media(max-width:720px){#songs{height:36px;width:36px;min-height:36px}#songs svg{width:17px;height:17px}.navend{gap:4px}}
+@media(max-width:398px){#bar .navend #pair{padding:0 10px}#bar .navend #pair span{font-size:12px}#songs{height:34px;width:34px;min-height:34px}}
+@media(max-width:365px){#bar .navend #pair span{display:none}#bar .navend #pair{padding:0;width:35px;justify-content:center;min-height:34px}#bar .brand img{width:32px}}
+@media(max-height:510px) and (orientation:landscape){#bar .navend #songs{min-height:34px;height:34px;width:34px;padding:0}#songs span{display:none}}

@@ -6,6 +6,8 @@ const mono=()=>performance.now();
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
 const SIGNAL='https://never5and-games.netlify.app/.netlify/functions/pair';
 const internet=location.origin==='https://never5and.github.io';
+const SONG=document.body.dataset.song==='steady'?'steady':'duet';
+const SONGS={steady:'稳稳地接住你',duet:'理想 Vibe-2'};
 const local=!!document.querySelector('meta[name="vibe-lan"]');
 class VibeWire {
  constructor(role,code,onopen,ondata,onend,onhint=()=>{}) {
@@ -55,7 +57,7 @@ class VibeWire {
  find(){this.post('hello',this.opened,'')}
  post(type,payload=null,to=this.peer){
   if(this.closed)return;
-  const data={v:3,s:this.role,id:this.id,to,type,x:payload};
+  const data={v:3,song:SONG,s:this.role,id:this.id,to,type,x:payload};
   try{
    if(this.dc&&this.dc.readyState==='open'){
     if(this.dc.bufferedAmount>64000)throw Error('busy');
@@ -78,6 +80,20 @@ class VibeWire {
   if(d.type==='offline')return this.fail('另一边已离开，两屏播放已暂停。');
   if(d.v!==3||typeof d.id!=='string'||!(/^[0-9a-f]{24}$/).test(d.id)||d.id===this.id||d.to&&d.to!==this.id||!['left','right'].includes(d.s))return;
   const x=d.x,who=d.id;
+  const title=d.song===undefined?'duet':d.song;
+  // Unversioned tabs play the original. A mistyped pin must never change
+  // the title or the playhead of an already connected pair.
+  if(title!==SONG){
+   if(this.active||this.role===d.s||!['hello','mismatch','offer'].includes(d.type))return;
+   if(this.role==='left'){
+    this.post('mismatch',null,who);
+    this.onhint('副驾选了另一首歌。两边都选《'+SONGS[SONG]+'》再连接。');
+   }else{
+    const want=typeof title==='string'&&Object.prototype.hasOwnProperty.call(SONGS,title)?'《'+SONGS[title]+'》':'同一首歌';
+    this.fail('两块屏选的歌不同。请返回选歌，和中控一起选'+want+'。');
+   }
+   return;
+  }
   if(d.type==='busy'&&!this.active)return this.fail('这个位置已被使用，请换一个配对码。');
   if(d.type==='hello'){
    if(d.s===this.role){
