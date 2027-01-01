@@ -39,21 +39,29 @@ const rate=v=>{if(Math.abs(film.playbackRate-v)>.001)try{film.playbackRate=v}cat
 const target=()=>Number.isFinite(film.currentTime)?film.currentTime:0;
 const game=new StarRelay(paintAwards,emitGame);
 const hasDetail=!!window.VibeDetail&&VibeDetail.supported();
-let detail=null,useDetail=hasDetail&&config.get('hq')==='1';
+let detail=null,useDetail=hasDetail&&(config.get('hq')==='1'||!config.has('hq')&&N5Display.high);
 function displayQuality(){
- $('quality').hidden=$('enhance').hidden=!hasDetail||single();
+ const b=$('quality');
+ b.hidden=false;$('enhance').hidden=!hasDetail||single();
  $('boost').textContent=useDetail?'切回标准播放':'切到高清+';
- $('quality').title=useDetail?'正在高码率播放，点此切回标准':'开启高码率播放，适合 Wi-Fi';
- $('quality').setAttribute('aria-label',$('quality').title);pressed('quality',useDetail&&!single());
+ b.textContent=N5Display.title;
+ b.title='画质设置 · '+N5Display.title+(detail&&!single()?' · 正在高码率播放':'');
+ b.setAttribute('aria-label',b.title);pressed('quality',N5Display.high);
+ $('play-picture').textContent='画质设置 · '+N5Display.title;
+}
+function newGrade(){
+ const next=hasDetail&&N5Display.high,resume=playing||afterModal||desired;
+ const replace=useDetail!==next&&!single();
+ useDetail=next;
+ if(replace){
+  const t=film.ended?0:position();
+  if(panel)closePanel(false);
+  applySource(mode,t,resume);
+ }else{fit();displayQuality()}
 }
 function qualitySwitch(){
  if(single()||!hasDetail)return;
- const resume=playing||afterModal;
- if(panel)closePanel(false);
- const t=film.ended?0:position();
- useDetail=!useDetail;
- applySource(mode,t,resume);
- toast(useDetail?'高清+  ·  高码率播放':'已切回标准播放',1450);
+ N5Display.set(useDetail?'balanced':'full');
 }
 function normalQuality(){
  if(!detail||single())return;
@@ -855,7 +863,9 @@ $('close').onclick=()=>closePanel();
 shade.addEventListener('click',e=>{if(e.target===shade)closePanel()});
 $('notes').onclick=$('help').onclick=()=>showPanel('manual','观看和玩法');
 $('try').onclick=()=>{closePanel();setGame(!game.enable)};
-$('quality').onclick=$('boost').onclick=qualitySwitch;
+$('boost').onclick=qualitySwitch;
+$('quality').onclick=$('play-picture').onclick=()=>N5Display.openQuality();
+window.addEventListener('n5profile',newGrade);
 $('chapterButton').onclick=()=>showPanel('chapterView','选择场景');
 $('pan').onclick=()=>switchMode('panorama');$('duo').onclick=()=>switchMode('duet');
 $('preview').onclick=()=>switchMode(mode==='preview'?'duet':'preview');
