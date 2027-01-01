@@ -55,7 +55,7 @@ class StarRelay {
   this.layout=mode;this.stack=stack;
   const b=this.box.getBoundingClientRect();
   this.w=b.width;this.h=b.height;this.hp=this.stack?this.h*.5:this.h;
-  const d=Math.min(window.devicePixelRatio||1,2,2900/Math.max(1,b.width),1750/Math.max(1,b.height));
+  const screen=window.N5Display,d=screen?screen.density(undefined,true):Math.min(window.devicePixelRatio||1,2,2900/Math.max(1,b.width),1750/Math.max(1,b.height));
   this.el.width=Math.max(1,Math.round(b.width*d));this.el.height=Math.max(1,Math.round(b.height*d));
   this.ctx.setTransform(this.el.width/Math.max(1,b.width),0,0,this.el.height/Math.max(1,b.height),0,0);
   this.who=mode==='left'||mode==='duet'?0:mode==='right'?1:-1;this.dirty=false;

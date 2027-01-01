@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<script>
+/* The same allow-list drives launchers, the lobby and the games. */
+(function(){
+ 'use strict';
+ if(window.N5Cars)return;
+ const records=[["L9",2022,"2022-06-21",8155],["L9",2023,"2023-08-03",8155],["L9",2024,"2024-03-01",8295],["L9",2025,"2025-05-08",8295],["L9",2026,"2026-05-15",8797],["L8",2022,"2022-09-30",8155],["L8",2023,"2023-02-08",8155],["L8",2024,"2024-03-01",8295],["L8",2025,"2025-05-08",8295],["L8",2026,"2026-06-23",8797],["L7",2023,"2023-02-08",8155],["L7",2024,"2024-03-01",8295],["L7",2025,"2025-05-08",8295],["L6",2024,"2024-04-18",8295],["L6",2025,"2025-04-23",8295],["L6",2026,"2026-07-16",8797],["i9",2026,"2026-09-16",8797],["i8",2025,"2025-07-29",8295],["i8",2026,"2026-08-06",8295],["i6",2025,"2025-09-26",8295],["i6",2026,"2026-10-28",8797],["MEGA",2024,"2024-03-01",8295],["MEGA",2025,"2025-04-23",8295],["MEGA",2026,"2026-09-02",8797]];
+ const name='never5and-vehicle.v1',tab=name+'.tab',db=new Map(),rows=[];
+ function add(id,family,year,date,chip){
+  const best=id==='phone'||id==='pc';
+  const screen=chip===8797?'wide':chip?'twin':best?'single':'auto';
+  const item=Object.freeze({id,family,year,date,chip,screen,best,
+    title:family?family+' · '+year+' 款':id==='phone'?'手机':id==='pc'?'PC':'自动适配',
+    layout:screen==='wide'?'大连屏':screen==='twin'?'双联屏':best?'最佳画质':'自动适配'});
+  db.set(id,item);
+  return item;
+ }
+ for(const r of records){
+  const id=r[0].toLowerCase()+'-'+r[1];
+  rows.push(add(id,...r));
+ }
+ const other=add('auto','',0,'',0);
+ add('phone','',0,'',0);
+ add('pc','',0,'',0);
+ const get=id=>db.get(id);
+ function read(session=false){
+  try{return get(session?sessionStorage.getItem(tab):localStorage.getItem(name))}catch{}
+ }
+ function remember(id,once=false){
+  const record=get(id);if(!record)return;
+  try{sessionStorage.setItem(tab,id)}catch{}
+  if(!once)try{localStorage.setItem(name,id)}catch{}
+  return record;
+ }
+ function page(url,id){
+  const u=new URL(url,location.href);
+  u.pathname=u.pathname.replace(/(?:index\.html|(\d\d)\.html)?$/,(_,n)=>(n?n+'.':'')+'run.html');
+  if(get(id))u.searchParams.set('vehicle',id);
+  u.searchParams.delete('choose');
+  return u;
+ }
+ function canonical(url){
+  const u=new URL(url,location.href);
+  u.pathname=u.pathname.replace(/\/(?:(\d\d)\.)?run\.html$/,(_,n)=>'/'+(n?n+'.html':u.protocol==='file:'?'index.html':''));
+  return u;
+ }
+ const current=new URL(location.href),q=current.searchParams,requested=get(q.get('vehicle'));
+ const selected=requested||read(true)||read();
+ function hub(){
+  const here=/^https?:$/.test(location.protocol)&&(
+   location.hostname==='never5and.github.io'||location.protocol==='http:'||
+   location.hostname==='localhost'||location.hostname==='127.0.0.1');
+  return new URL('/ten-views-play/games/',here?location.origin:'https://never5and.github.io');
+ }
+ function twin(key,id,right,perf){
+  const u=hub();
+  u.searchParams.set('dual','1');
+  if(key!=='shelf')u.searchParams.set('game',key==='duet'||key==='steady'?'music':key);
+  if(get(id))u.searchParams.set('vehicle',id);
+  if(right)u.searchParams.set('seat','right');
+  if(['auto','8155','full'].includes(perf))u.searchParams.set('perf',perf);
+  return u;
+ }
+ window.N5Cars=Object.freeze({rows:Object.freeze(rows),get,other,remember,read,requested,selected,page,canonical,twin});
+})();
+/* Shared by the shelf and the standalone builds. Keep the original device
+   pixel ratio for CSS/input. Only the games' render targets use .density(). */
+(function(key){
+ 'use strict';
+ if(window.N5Display)return;
+ const C=window.N5Cars,q=new URLSearchParams(location.search),name='never5and-performance.v1';
+ const isHall=key==='shelf',dual=window!==parent&&q.get('hall')==='2';
+ const valid=x=>['auto','8155','full'].includes(x);
+ let pref='auto',parentLink=null,vehicle=C.selected||C.other;
+ try{if(dual&&parent.location.origin===location.origin)parentLink=parent.Never5andLounge}catch{}
+ // Return to the public address before save slots and the paired frame validate its path.
+ if(/\/(?:\d\d\.)?run\.html$/.test(location.pathname)){
+  const u=C.canonical(location.href);
+  if(!parentLink&&!C.requested&&!C.read(true)&&location.protocol!=='file:'){
+    location.replace(u.href);return;
+  }
+  if(!parentLink&&C.requested&&q.get('seat')!=='right')C.remember(vehicle.id,true);
+  if(C.read(true)?.id===vehicle.id||parentLink)u.searchParams.delete('vehicle');
+  try{history.replaceState(history.state,'',u.href)}catch{}
+ }
+ const setting=()=>name+(vehicle.chip||vehicle.best?'.'+vehicle.id:'');
+ try{const v=localStorage.getItem(setting());if(valid(v)&&!vehicle.best)pref=v}catch{}
+ if(valid(q.get('perf')))pref=q.get('perf');
+ if(vehicle.best&&(!parentLink||pref!=='8155'))pref='full';
+ let fixed=!!parentLink,reason='',identified=false,detected=0;
+ const info=[navigator.userAgent,navigator.platform,navigator.userAgentData?.platform].filter(Boolean).join(' ');
+ const android=/Android|Li[ _-]?Auto|Li[ _-]?Xiang|\bIVI\b|Automotive|理想|Qualcomm|Adreno|QCOM/i.test(info);
+ const chip=s=>Number(/(?:^|[^a-z0-9.])(?:SA|SM|QCOM|Snapdragon|Qualcomm)?[ _/-]?(8155|8295|8797)(?:P|Elite)?(?![a-z0-9.])/i.exec(s)?.[1])||0;
+ const car=s=>/\bLi[ _-]?(?:Auto|Xiang)|理想|\bL9\b|Automotive|HeadUnit|\bIVI\b|carbrowser|车机|LiOS|LiCar/i.test(s);
+ let gpu='';
+ function renderer(){
+  if(vehicle.chip||vehicle.best||!android||dual||chip(info)||pref!=='auto')return '';
+  let ctx;
+  try{
+   const c=document.createElement('canvas');c.width=c.height=2;
+   ctx=c.getContext('webgl',{alpha:false,antialias:false,depth:false});
+   const ext=ctx&&ctx.getExtension('WEBGL_debug_renderer_info');
+   return ext?String(ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL)):'';
+  }catch{return ''}
+  finally{try{ctx?.getExtension('WEBGL_lose_context')?.loseContext()}catch{}}
+ }
+ function detect(s){
+  if(vehicle.best)return;
+  if(vehicle.chip||chip(s)){
+   detected=vehicle.chip||chip(s);identified=detected===8155;reason=String(detected);
+  }
+  // Adreno 640 also appears on phones. Require an in-car hint for this fallback.
+  else if(!identified&&car(s)&&/Adreno(?:\s*\(TM\))?[\s_-]*640\b/i.test(s)&&!/\b(?:SA)?8295P?\b/i.test(s)){
+   detected=8155;identified=true;reason='车机 GPU';
+  }
+ }
+ gpu=renderer();detect(info+' '+gpu);
+ let slow=false,scale=1;
+ const economical=()=>pref==='8155'||pref==='auto'&&(identified||slow);
+ const tier=()=>economical()?8155:vehicle.best?0:pref==='full'?8797:detected;
+ const layout=()=>vehicle.best?'single':detected===8797?'wide':detected?'twin':'auto';
+ function refresh(){
+  const low=economical();
+  const data=document.documentElement.dataset;
+  data.vehicle=vehicle.id;data.screen=layout();data.chip=String(detected||'auto');
+  data.quality=low?'smooth':vehicle.best?'best':tier()===8295?'balanced':tier()===8797?'high':'auto';
+  document.documentElement.dataset.rendering=low?'eco':'standard';
+  if(low)document.documentElement.dataset.profile=pref==='8155'?'8155':reason||'adaptive';
+  else delete document.documentElement.dataset.profile;
+  window.dispatchEvent(new CustomEvent('n5profile',{detail:{low,vehicle:vehicle.id,chip:detected}}));
+ }
+ function update(){
+  const old=economical();
+  if(!fixed)detect(info+' '+gpu+' '+(model||''));
+  refresh();
+  if(old!==economical()&&!isHall)window.dispatchEvent(new Event('resize'));
+ }
+ let model='';
+ if(!fixed&&!vehicle.chip&&pref==='auto'&&navigator.userAgentData?.getHighEntropyValues){
+  navigator.userAgentData.getHighEntropyValues(['model']).then(o=>{model=o.model;update()}).catch(()=>{});
+ }
+ function pair(auto=false){
+  if(parentLink){parentLink.settings?.(window);return true}
+  if(location.protocol==='file:')return false;
+  const url=C.twin(key,vehicle.id,false,pref);
+  if(layout()==='wide'){
+   if(auto===true)return false;
+   url.searchParams.set('choose','1');
+   try{
+    if(parent!==window&&parent.location.origin===location.origin&&parent.document.getElementById('view-game')?.contentWindow===window){
+     parent.location.assign(url.href);return true;
+    }
+   }catch{}
+  }
+  if(auto===true)location.replace(url.href);else location.assign(url.href);
+  return true;
+ }
+ function adapt(){
+  if(pref!=='auto'||economical())return;
+  slow=true;reason='adaptive';refresh();
+  if(!isHall)window.dispatchEvent(new Event('resize'));
+ }
+ let count=0,last=0,sum=0,misses=0,windows=0,pressure=0;
+ function reset(){
+  slow=false;scale=1;windows=0;count=0;sum=0;misses=0;pressure=0;last=0;
+ }
+ function sample(now){
+  const dt=now-last;last=now;
+  if(document.hidden||dt>250||dt<5||pref==='full')return;
+  count++;sum+=dt;if(dt>42)misses++;
+  if(sum<2200||count<16)return;
+  const struggling=sum/count>42&&misses/count>.35;
+  // Back off the draw buffer in small steps before reducing the frame rate.
+  if(detected&&!economical()&&sum/count>28)pressure++;else pressure=0;
+  if(struggling)windows++;else windows=0;
+  if(!economical()&&windows>=2&&pref==='auto'){
+   adapt();windows=0;
+  }else if(economical()&&windows>=2&&scale>.76){
+   scale=Math.max(.76,scale-.12);windows=0;
+   window.dispatchEvent(new Event('resize'));
+  }else if(pressure>=2&&scale>.76){
+   scale=Math.max(.76,scale-.12);pressure=0;
+   window.dispatchEvent(new Event('resize'));
+  }
+  count=0;misses=0;sum=0;
+ }
+ const device=window.N5Display={
+   key,pair,sample,adapt,get embedded(){return !!parentLink},
+   get vehicle(){return vehicle},get chip(){return detected},get screen(){return layout()},
+   get best(){return vehicle.best&&!economical()},
+   get balanced(){return tier()===8295},get wide(){return layout()==='wide'},
+   get antialias(){return !economical()&&tier()!==8295},
+   get tier(){return tier()},
+   pad:yes=>parentLink?.pad?.(window,yes),
+   fullscreen:()=>parentLink?.fullscreen?.(window),
+   get low(){return economical()},get scale(){return scale},get pref(){return pref},
+   get reason(){return pref==='8155'?'手动':pref==='full'?'':reason},
+   get fps(){return economical()?30:60},
+   pixels(canvas=false){
+    if(economical())return canvas?1152000:835000;
+    if(vehicle.best)return 16777216;
+    if(tier()===8295)return canvas?2350000:1660000;
+    if(tier()===8797&&detected)return canvas?5184000:3850000;
+    return Infinity;
+   },
+   density(ratio=window.devicePixelRatio||1,canvas=false){
+    const limit=this.pixels(canvas);
+    if(!Number.isFinite(limit))return ratio;
+    if(this.best)return Math.min(ratio,8192/Math.max(innerWidth,innerHeight,1),Math.sqrt(limit/Math.max(1,innerWidth*innerHeight)));
+    const cap=economical()?1:tier()===8295?1.5:2;
+    return Math.min(ratio,cap,Math.sqrt(limit/Math.max(1,innerWidth*innerHeight)))*scale;
+   },
+   choose(id,temporary=false){
+    if(!isHall||fixed||!C.get(id))return false;
+    vehicle=C.remember(id,temporary);
+    reset();detected=0;reason='';identified=false;pref=vehicle.best?'full':'auto';
+    if(!temporary)try{localStorage.removeItem(setting())}catch{}
+    if(!vehicle.chip&&!gpu)gpu=renderer();
+    update();return true;
+   },
+   set(value){
+    if(fixed||!valid(value))return;
+    pref=vehicle.best&&value==='auto'?'full':value;reset();
+    if(pref==='auto'&&!gpu)gpu=renderer();
+    try{localStorage.setItem(setting(),pref)}catch{}
+    update();
+   }
+ };
+ refresh();
+ if(isHall)return;
+ if(!parentLink&&(q.get('pair')==='1'||q.get('dual')==='1'||location.hash==='#dual'||
+   (key==='duet'||key==='steady')&&q.get('mode')==='pair'&&q.get('join')!=='clock')&&pair(true))return;
+ if(parentLink&&parentLink.init?.(window,key,device))return;
+ // Cap drawing only. Animation timestamps, physics and audio are in real time.
+ if(['duet','steady','music'].includes(key))return;
+ const frame=requestAnimationFrame.bind(window),pending=new Map();
+ let slot=0,scheduled=false,at=-Infinity;
+ function next(now){
+   if(!pending.size){scheduled=false;return}
+   const step=economical()?1000/30:detected?1000/60:0;
+   if(now-at+.75<step){frame(next);return}
+   at=step&&now-at<step*1.65?at+step:now;
+   scheduled=false;sample(now);
+   for(const [i,fn] of Array.from(pending)){
+     if(!pending.delete(i))continue;
+     try{fn(now)}catch(err){setTimeout(()=>{throw err},0)}
+   }
+ }
+ if(parentLink||android||detected||economical()||navigator.maxTouchPoints>0){
+  window.requestAnimationFrame=fn=>{const i=++slot;pending.set(i,fn);if(!scheduled){scheduled=true;frame(next)}return i};
+  window.cancelAnimationFrame=i=>pending.delete(i);
+ }
+})('duet');
+</script>
+
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d101a">
+<meta name="referrer" content="no-referrer">
+<title>理想 Vibe-2 · 星光接力｜词曲：不系　MV:拉少年下水</title>
+<meta name="description" content="跟着理想同学和车队一镜到底。双联屏单独打开时播放中控正片，配对后副驾同步开启八音盒的故事。大连屏同时看两条故事线。">
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="理想 Vibe-2 · 星光接力">
+<meta property="og:description" content="你送星，我接住。和理想同学穿过一座会唱歌的像素城市。词曲：不系　MV:拉少年下水">
+<meta property="og:image" content="https://never5and.github.io/lixiang-vibe-2/duet/cover.jpg">
+<meta property="og:image:width" content="2560">
+<meta property="og:image:height" content="720">
+<meta property="og:url" content="https://never5and.github.io/lixiang-vibe-2/duet/">
+<link rel="canonical" href="https://never5and.github.io/lixiang-vibe-2/duet/">
+<link rel="icon" href="spark.svg">
+<link rel="stylesheet" href="pixel.css?v=3">
+<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="../crate/return.css?v2">
+<style>
+@media(min-width:900px) and (min-aspect-ratio:12/5){
+ #app #start.heroBtn{left:28%;min-height:46px}
+ #app #joinPoster.heroBtn{left:72%;min-height:46px}
+}
+</style>
+</head>
+<body data-song="duet">
+<svg width="0" height="0" aria-hidden="true" class="library" xmlns="http://www.w3.org/2000/svg"><defs>
+ <symbol id="i-pano" viewBox="0 0 28 22"><rect x="1" y="4" width="26" height="14" rx="3"/><path d="M9 14h10"/></symbol>
+ <symbol id="i-pair" viewBox="0 0 28 22"><rect x="1" y="4" width="11.5" height="14" rx="2.5"/><rect x="15.5" y="4" width="11.5" height="14" rx="2.5"/></symbol>
+ <symbol id="i-scenes" viewBox="0 0 24 24"><rect x="2" y="3" width="8" height="7" rx="1.3"/><rect x="14" y="3" width="8" height="7" rx="1.3"/><rect x="2" y="14" width="8" height="7" rx="1.3"/><rect x="14" y="14" width="8" height="7" rx="1.3"/></symbol>
+ <symbol id="i-chain" viewBox="0 0 24 24"><path d="M10 7.4l2-2a4.7 4.7 0 1 1 6.6 6.6l-2 2M7.4 10l-2 2a4.7 4.7 0 1 0 6.6 6.6l2-2M8.5 15.5l7-7"/></symbol>
+ <symbol id="i-play" viewBox="0 0 24 24"><path d="M5 3.65c0-1.2 1.15-1.82 2.17-1.23l14.04 8.34a1.4 1.4 0 0 1 0 2.48L7.17 21.58C6.15 22.17 5 21.55 5 20.35Z" fill="currentColor" stroke="none"/></symbol>
+ <symbol id="i-pause" viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z" fill="currentColor" stroke="none"/></symbol>
+ <symbol id="i-vol" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8.5a5.4 5.4 0 0 1 0 7m3-10a9.2 9.2 0 0 1 0 13"/></symbol>
+ <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9l6 6m0-6l-6 6"/></symbol>
+ <symbol id="i-full" viewBox="0 0 24 24"><path d="M3 9V4.5A1.5 1.5 0 0 1 4.5 3H9m6 0h4.5A1.5 1.5 0 0 1 21 4.5V9M3 15v4.5A1.5 1.5 0 0 0 4.5 21H9m6 0h4.5a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+ <symbol id="i-exit" viewBox="0 0 24 24"><path d="M9 3v6H3m12-6v6h6M3 15h6v6m12-6h-6v6"/></symbol>
+ <symbol id="i-again" viewBox="0 0 24 24"><path d="M3 4v6h6M3.4 9.7A9 9 0 1 1 4.5 17"/></symbol>
+ <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 5h18v4a3 3 0 0 0 0 6v4H3v-4a3 3 0 0 0 0-6ZM15 5v3m0 3v2m0 3v3"/></symbol>
+ <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+ <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.25"/><path d="M9.2 9.4a2.78 2.78 0 1 1 4.35 2.2c-1.2.7-1.55 1.08-1.55 2.34M12 17v.12"/></symbol>
+ <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+ <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3M12 3v12m-5-5 5 5 5-5"/></symbol>
+ <symbol id="i-star" viewBox="0 0 24 24"><path d="M11 2h2v3h2v3h7v3h-2v2h-2v6h-3v-2h-2v-1h-2v1H9v2H6v-6H4v-2H2V8h7V5h2Z" fill="currentColor" stroke="none"/></symbol>
+ <symbol id="i-add" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+ <symbol id="i-sub" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+</defs></svg>
+<main id="app">
+ <header id="bar">
+  <div class="brand"><img src="spark.svg" width="55" height="39" alt=""><div><h1>理想 <span>Vibe-2</span></h1><div class="credit"><span>词曲：不系</span> <span>MV:拉少年下水</span></div></div></div>
+  <nav id="modes" aria-label="选择观看方式">
+   <button id="pan" aria-pressed="true"><svg><use href="#i-pano"/></svg>大连屏</button>
+   <button id="duo" aria-pressed="false"><svg><use href="#i-pair"/></svg>双联屏</button>
+  </nav>
+  <div class="navend">
+   <a class="subtle" id="songs" href="../" title="返回选歌" aria-label="返回选歌"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 16V5l10-2v11M10 9l10-2"/><ellipse cx="6" cy="17" rx="4" ry="3" transform="rotate(-14 6 17)"/><ellipse cx="16" cy="15" rx="4" ry="3" transform="rotate(-14 16 15)"/></svg><span>选歌</span></a>
+   <button id="pair" class="subtle"><svg><use href="#i-chain"/></svg><span>两屏配对</span></button>
+   <button class="icon" id="help" title="玩法和版本说明" aria-label="玩法和版本说明"><svg><use href="#i-help"/></svg></button>
+  </div>
+ </header>
+ <div id="theater">
+  <div id="stage">
+   <div id="aperture">
+    <div id="slab"><video id="movie" playsinline webkit-playsinline preload="metadata" aria-label="理想 Vibe-2 动画正片" disablepictureinpicture controlslist="nodownload noremoteplayback"></video></div>
+    <canvas id="second" aria-hidden="true"></canvas>
+    <div id="seam" hidden></div>
+    <div id="poster" class="poster"><div></div><div></div></div>
+    <canvas id="ink" aria-hidden="true"></canvas>
+    <button id="start" class="primary heroBtn"><svg><use href="#i-play"/></svg><span>一起出发</span></button>
+    <button id="joinPoster" class="secondary heroBtn"><svg><use href="#i-chain"/></svg>连接两块屏</button>
+    <div id="score" hidden><img alt="" src="spark.svg"><span id="scoreText">0 / 8</span></div>
+    <div id="hint" hidden></div>
+    <div id="spinner" hidden aria-label="加载影片"><img src="spark.svg" alt=""><span>正在装片</span></div>
+    <div id="hold" hidden><div id="holdLabel"></div><strong id="countdown"></strong><button id="stopWait" class="secondary">退出</button></div>
+    <div id="transport" hidden></div>
+   </div>
+  </div>
+  <div id="console">
+   <div id="seekarea">
+    <div class="line"><div id="loaded"></div><div id="elapsed"></div><div id="markers"></div><div id="head"></div></div>
+    <input id="seek" type="range" min="0" max="186.883333" step="any" value="0" aria-label="播放进度">
+    <output id="hoverTime" hidden>00:00</output>
+   </div>
+   <div class="controlRow">
+    <button id="toggle" class="icon" title="播放" aria-label="播放"><svg><use href="#i-play"/></svg></button>
+    <button id="mute" class="icon" title="静音" aria-label="静音"><svg><use href="#i-vol"/></svg></button>
+    <span class="time"><span id="current">00:00</span><i>/</i><span id="total">03:07</span></span>
+    <div id="connection" hidden><i></i><span id="where"></span></div>
+    <div class="space"></div>
+    <div id="trim" hidden><button id="earlier" class="icon" title="放慢 40 毫秒" aria-label="放慢 40 毫秒"><svg><use href="#i-sub"/></svg></button><span id="offset">0 ms</span><button id="later" class="icon" title="提前 40 毫秒" aria-label="提前 40 毫秒"><svg><use href="#i-add"/></svg></button></div>
+    <button id="quality" class="quality" aria-pressed="false" title="切换高码率播放" hidden>高清<span>+</span></button>
+    <button id="game" class="game" aria-pressed="false" title="开启或关闭星光接力"><svg><use href="#i-star"/></svg><span>接星星</span><span id="dial"></span></button>
+    <button id="chapterButton" class="icon" aria-label="选择场景" title="选择场景"><svg><use href="#i-scenes"/></svg></button>
+    <button id="souvenir" class="icon" aria-label="生成星光车票" title="星光车票"><svg><use href="#i-ticket"/></svg></button>
+    <button id="full" class="icon" title="全屏" aria-label="全屏"><svg><use href="#i-full"/></svg></button>
+   </div>
+  </div>
+ </div>
+ <section id="stations">
+  <div class="intro"><h2 id="headline">星光接力</h2><span id="caption"></span><span class="space"></span><span id="format" class="format">32:9 · 720P / 60</span></div>
+  <div id="strip" role="group" aria-label="跳到星星出现前"></div>
+  <footer><span id="safety">车内请驻车后观看</span><span class="space"></span><a id="direct" href="Vibe-2_Duet_720p60.mp4">打开视频</a><span class="dot"></span><button id="notes">观看说明</button></footer>
+ </section>
+ <div id="toast" role="status" aria-live="polite" hidden></div>
+ <div id="shade" hidden>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
+   <div class="sheethead"><img src="spark.svg" width="44" alt=""><h2 id="sheetTitle"></h2><button class="icon" id="close" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+   <section id="manual" hidden>
+    <p class="lead">一首歌，两条同时出发的旅程。</p>
+    <p><b>大连屏</b>　一块超宽屏同时看两个故事，左边跟着车队穿过城市，右边看黄帽同学守护八音盒。两边紧贴，中间没有黑缝。</p>
+    <p><b>双联屏</b>　单独打开时播放中控正片。两块屏都点「两屏配对」，中控准备好后，副驾扫码或输入四位码加入。退出联动会回到正片并暂停。</p>
+    <button id="preview" class="secondary rowwide">在一块屏上预览双画面</button>
+    <p><b>接星星</b>　独自看正片时，点一下飞星就能点亮这一站。两人一起玩时，中控点飞星送出，副驾点飞星接住。点画面空白处还能送爱心。</p>
+    <p>轻触进度条下方的场景可重试，票根图标能保存本次旅程。普通播放会保留电影里的八盏星灯，不显示互动提示。</p>
+    <div id="enhance" hidden>
+     <p><b>高清+</b>　大连屏和双画面预览可选高码率，保留齿轮、发光字和沿途景物的细节。两档都是 720p 60 帧。全片流量约 260 MB，建议在 Wi-Fi 下使用。</p>
+     <button id="boost" class="secondary rowwide">切到高清+</button>
+    </div>
+    <p class="fine" id="keys">空格播放或暂停　← / → 快退或快进 5 秒　F 全屏<br><span id="keyGame">A 送星　L 接星</span>　M 静音　Esc 返回</p>
+    <p class="fine">原曲《理想 Vibe-2》　<span>词曲：不系</span>　<span>MV:拉少年下水</span><br>请在车辆安全停好后观看或互动。网页只播放动画，不接入车辆控制。</p>
+    <button id="try" class="primary rowwide">开启接星星</button>
+   </section>
+   <section id="pairing" hidden>
+    <div class="tabs" id="routes"><button id="routeLive" aria-pressed="true">同机联动</button><button id="routeClock" aria-pressed="false">独立设备定时</button></div>
+    <p id="pairNote"></p>
+    <div class="seatBtns"><button id="seatL" aria-pressed="true"><strong>中控</strong><small>左屏 · 播放原声</small></button><button id="seatR" aria-pressed="false"><strong>副驾</strong><small>右屏 · 静音同步</small></button></div>
+    <div id="pinView">
+     <div id="showCode"><span id="pinLabel">本次配对码</span><strong id="pin">0000</strong><button id="refresh" class="icon" title="换一个码" aria-label="换一个码"><svg><use href="#i-again"/></svg></button></div>
+     <label id="askCode" hidden><span>输入中控上的 4 位码</span><input type="text" id="code" inputmode="numeric" autocomplete="off" placeholder="0000" pattern="[0-9]{4}" maxlength="4" enterkeyhint="go"></label>
+    </div>
+    <div id="scanSeat" hidden>
+     <canvas id="passCode" width="392" height="392" role="img" aria-label="本次副驾邀请二维码"></canvas>
+     <span>扫码加入副驾</span>
+    </div>
+    <p id="pairHint" class="fine"></p>
+    <button id="join" class="primary rowwide">准备中控</button>
+    <button id="newScreen" class="textlink rowwide" hidden>在本机打开副驾窗口 ↗</button>
+    <p id="lanNote" class="fine"></p>
+   </section>
+   <section id="chapterView" hidden></section>
+   <section id="ticket" hidden>
+    <img id="stub" alt="本次旅程的星光纪念车票">
+    <p id="fare" class="fine"></p>
+    <div class="actions"><button id="repeat" class="secondary"><svg><use href="#i-again"/></svg>从头再看</button><a id="take" class="primary" download="理想Vibe-2-星光车票.png"><svg><use href="#i-save"/></svg>保存车票</a></div>
+    <button id="missing" class="textlink rowwide">回到漏掉的星星</button>
+   </section>
+   <section id="fault" hidden><p id="problem"></p><div class="actions"><a id="fallback" class="secondary" href=".">直接看视频</a><button id="retry" class="primary">重新载入</button></div></section>
+  </section>
+ </div>
+</main>
+<noscript><p>请选择影片　<a href="Vibe-2_Duet_720p60.mp4">大连屏全景</a>　<a href="Vibe-2_Control_720p60.mp4">中控正片</a></p></noscript>
+<script src="plate.js"></script><script src="stars.js"></script><script src="link.js?v=8"></script><script src="clarity.js?v=4"></script><script src="relay.js?v=10"></script><script src="player.js?v=10"></script>
+</body></html>

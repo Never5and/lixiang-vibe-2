@@ -1,289 +1,676 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-entry="steady">
 <head>
 <meta charset="utf-8">
-<script>
-/* Shared by the shelf and the standalone builds. Keep the original device
-   pixel ratio for CSS/input. Only the games' render targets use .density(). */
-(function(key){
- 'use strict';
- if(window.N5Display)return;
- const q=new URLSearchParams(location.search),name='never5and-performance.v1';
- const isHall=key==='shelf',dual=window!==parent&&q.get('hall')==='2';
- const valid=x=>['auto','8155','full'].includes(x);
- let pref='auto',parentLink=null;
- try{if(dual&&parent.location.origin===location.origin)parentLink=parent.Never5andLounge}catch{}
- try{const v=localStorage.getItem(name);if(valid(v))pref=v}catch{}
- if(valid(q.get('perf')))pref=q.get('perf');
- let fixed=!!parentLink,reason='',identified=false;
- const info=[navigator.userAgent,navigator.platform,navigator.userAgentData?.platform].filter(Boolean).join(' ');
- const android=/Android|Li[ _-]?Auto|Li[ _-]?Xiang|\bIVI\b|Automotive|理想|Qualcomm|Adreno|QCOM/i.test(info);
- const chip=s=>/(?:^|[^a-z0-9.])(?:SA|SM|QCOM|Snapdragon|Qualcomm)?[ _/-]?8155P?(?![a-z0-9.])/i.test(s);
- const car=s=>/\bLi[ _-]?(?:Auto|Xiang)|理想|\bL9\b|Automotive|HeadUnit|\bIVI\b|carbrowser|车机|LiOS|LiCar/i.test(s);
- let gpu='';
- function renderer(){
-  if(!android||dual||chip(info)||pref!=='auto')return '';
-  let ctx;
-  try{
-   const c=document.createElement('canvas');c.width=c.height=2;
-   ctx=c.getContext('webgl',{alpha:false,antialias:false,depth:false});
-   const ext=ctx&&ctx.getExtension('WEBGL_debug_renderer_info');
-   return ext?String(ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL)):'';
-  }catch{return ''}
-  finally{try{ctx?.getExtension('WEBGL_lose_context')?.loseContext()}catch{}}
- }
- function detect(s){
-  if(chip(s)){identified=true;reason='8155'}
-  // Adreno 640 also appears on phones. Require an in-car hint for this fallback.
-  else if(!identified&&car(s)&&/Adreno(?:\s*\(TM\))?[\s_-]*640\b/i.test(s)&&!/\b(?:SA)?8295P?\b/i.test(s)){
-   identified=true;reason='车机 GPU';
-  }
- }
- gpu=renderer();detect(info+' '+gpu);
- let slow=false,scale=1;
- const economical=()=>pref==='8155'||pref==='auto'&&(identified||slow);
- function refresh(){
-  const low=economical();
-  document.documentElement.dataset.rendering=low?'eco':'standard';
-  if(low)document.documentElement.dataset.profile=pref==='8155'?'8155':reason||'adaptive';
-  else delete document.documentElement.dataset.profile;
-  window.dispatchEvent(new CustomEvent('n5profile',{detail:{low}}));
- }
- function update(){
-  const old=economical();
-  if(!fixed)detect(info+' '+gpu+' '+(model||''));
-  refresh();
-  if(old!==economical()&&!isHall)window.dispatchEvent(new Event('resize'));
- }
- let model='';
- if(!fixed&&pref==='auto'&&navigator.userAgentData?.getHighEntropyValues){
-  navigator.userAgentData.getHighEntropyValues(['model']).then(o=>{model=o.model;update()}).catch(()=>{});
- }
- function pair(auto=false){
-  if(parentLink){parentLink.settings?.(window);return true}
-  if(location.protocol==='file:')return false;
-  const origin=/^https?:$/.test(location.protocol)&&(
-    location.hostname==='never5and.github.io'||location.protocol==='http:'||
-    location.hostname==='localhost'||location.hostname==='127.0.0.1')?location.origin:'https://never5and.github.io';
-  const url=new URL('/ten-views-play/games/',origin);
-  url.searchParams.set('dual','1');
-  url.searchParams.set('game',key==='duet'||key==='steady'?'music':key);
-  if(valid(q.get('perf')))url.searchParams.set('perf',pref);
-  if(auto===true)location.replace(url.href);else location.assign(url.href);
-  return true;
- }
- function adapt(){
-  if(pref!=='auto'||economical())return;
-  slow=true;reason='adaptive';refresh();
-  if(!isHall)window.dispatchEvent(new Event('resize'));
- }
- let count=0,last=0,sum=0,misses=0,windows=0;
- function sample(now){
-  const dt=now-last;last=now;
-  if(document.hidden||dt>250||dt<5||pref==='full')return;
-  count++;sum+=dt;if(dt>42)misses++;
-  if(sum<2200||count<16)return;
-  const struggling=sum/count>42&&misses/count>.35;
-  if(struggling)windows++;else windows=0;
-  if(!economical()&&windows>=2&&pref==='auto'){
-   adapt();windows=0;
-  }else if(economical()&&windows>=2&&scale>.76){
-   scale=Math.max(.76,scale-.12);windows=0;
-   window.dispatchEvent(new Event('resize'));
-  }
-  count=0;misses=0;sum=0;
- }
- const device=window.N5Display={
-   key,pair,sample,adapt,get embedded(){return !!parentLink},
-   pad:yes=>parentLink?.pad?.(window,yes),
-   fullscreen:()=>parentLink?.fullscreen?.(window),
-   get low(){return economical()},get scale(){return scale},get pref(){return pref},
-   get reason(){return pref==='8155'?'手动':pref==='full'?'':reason},
-   get fps(){return economical()?30:60},
-   density(ratio=window.devicePixelRatio||1,canvas=false){
-    if(!economical())return ratio;
-    const limit=canvas?1152000:835000;
-    return Math.min(ratio,1,Math.sqrt(limit/Math.max(1,innerWidth*innerHeight)))*scale;
-   },
-   set(value){
-    if(fixed||!valid(value))return;
-    pref=value;slow=false;scale=1;windows=0;count=0;sum=0;misses=0;
-    if(pref==='auto'&&!gpu)gpu=renderer();
-    try{localStorage.setItem(name,pref)}catch{}
-    update();
-   }
- };
- refresh();
- if(isHall)return;
- if(!parentLink&&(q.get('pair')==='1'||q.get('dual')==='1'||location.hash==='#dual'||
-   (key==='duet'||key==='steady')&&q.get('mode')==='pair'&&q.get('join')!=='clock')&&pair(true))return;
- if(parentLink&&parentLink.init?.(window,key,device))return;
- // Cap drawing only. Animation timestamps, physics and audio are in real time.
- if(['duet','steady','music'].includes(key))return;
- const frame=requestAnimationFrame.bind(window),pending=new Map();
- let slot=0,scheduled=false,at=-Infinity;
- function next(now){
-   if(!pending.size){scheduled=false;return}
-   const step=economical()?1000/30:0;
-   if(now-at+.75<step){frame(next);return}
-   at=step&&now-at<step*1.65?at+step:now;
-   scheduled=false;sample(now);
-   for(const [i,fn] of Array.from(pending)){
-     if(!pending.delete(i))continue;
-     try{fn(now)}catch(err){setTimeout(()=>{throw err},0)}
-   }
- }
- if(parentLink||android||economical()||navigator.maxTouchPoints>0){
-  window.requestAnimationFrame=fn=>{const i=++slot;pending.set(i,fn);if(!scheduled){scheduled=true;frame(next)}return i};
-  window.cancelAnimationFrame=i=>pending.delete(i);
- }
-})('steady');
-</script>
-
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0d101a">
 <meta name="referrer" content="no-referrer">
-<title>当然可以，好问题（稳稳地接住你）｜MV：拉少年下水</title>
-<meta name="description" content="从 Codex 里的一个问号，到理想同学的一张合影。中控跟着车队追光，副驾跟着黄帽同学造相机。">
-<meta property="og:type" content="video.other">
-<meta property="og:title" content="当然可以，好问题（稳稳地接住你）">
-<meta property="og:description" content="你送一颗心，我还你一张合影。和理想同学一起走进问号照相馆。MV：拉少年下水">
-<meta property="og:image" content="https://never5and.github.io/lixiang-vibe-2/steady/cover.jpg">
-<meta property="og:image:width" content="2560">
-<meta property="og:image:height" content="720">
-<meta property="og:url" content="https://never5and.github.io/lixiang-vibe-2/steady/">
-<link rel="canonical" href="https://never5and.github.io/lixiang-vibe-2/steady/">
-<link rel="icon" href="spark.svg">
-<link rel="stylesheet" href="pixel.css?v=6">
-<link rel="stylesheet" href="style.css?v=6">
-<link rel="stylesheet" href="../crate/return.css?v2">
+<meta name="theme-color" content="#f5f7f9">
+<title>稳稳地接住你 · 选择设备</title>
+
+<script>/* The same allow-list drives launchers, the lobby and the games. */
+(function(){
+ 'use strict';
+ if(window.N5Cars)return;
+ const records=[["L9",2022,"2022-06-21",8155],["L9",2023,"2023-08-03",8155],["L9",2024,"2024-03-01",8295],["L9",2025,"2025-05-08",8295],["L9",2026,"2026-05-15",8797],["L8",2022,"2022-09-30",8155],["L8",2023,"2023-02-08",8155],["L8",2024,"2024-03-01",8295],["L8",2025,"2025-05-08",8295],["L8",2026,"2026-06-23",8797],["L7",2023,"2023-02-08",8155],["L7",2024,"2024-03-01",8295],["L7",2025,"2025-05-08",8295],["L6",2024,"2024-04-18",8295],["L6",2025,"2025-04-23",8295],["L6",2026,"2026-07-16",8797],["i9",2026,"2026-09-16",8797],["i8",2025,"2025-07-29",8295],["i8",2026,"2026-08-06",8295],["i6",2025,"2025-09-26",8295],["i6",2026,"2026-10-28",8797],["MEGA",2024,"2024-03-01",8295],["MEGA",2025,"2025-04-23",8295],["MEGA",2026,"2026-09-02",8797]];
+ const name='never5and-vehicle.v1',tab=name+'.tab',db=new Map(),rows=[];
+ function add(id,family,year,date,chip){
+  const best=id==='phone'||id==='pc';
+  const screen=chip===8797?'wide':chip?'twin':best?'single':'auto';
+  const item=Object.freeze({id,family,year,date,chip,screen,best,
+    title:family?family+' · '+year+' 款':id==='phone'?'手机':id==='pc'?'PC':'自动适配',
+    layout:screen==='wide'?'大连屏':screen==='twin'?'双联屏':best?'最佳画质':'自动适配'});
+  db.set(id,item);
+  return item;
+ }
+ for(const r of records){
+  const id=r[0].toLowerCase()+'-'+r[1];
+  rows.push(add(id,...r));
+ }
+ const other=add('auto','',0,'',0);
+ add('phone','',0,'',0);
+ add('pc','',0,'',0);
+ const get=id=>db.get(id);
+ function read(session=false){
+  try{return get(session?sessionStorage.getItem(tab):localStorage.getItem(name))}catch{}
+ }
+ function remember(id,once=false){
+  const record=get(id);if(!record)return;
+  try{sessionStorage.setItem(tab,id)}catch{}
+  if(!once)try{localStorage.setItem(name,id)}catch{}
+  return record;
+ }
+ function page(url,id){
+  const u=new URL(url,location.href);
+  u.pathname=u.pathname.replace(/(?:index\.html|(\d\d)\.html)?$/,(_,n)=>(n?n+'.':'')+'run.html');
+  if(get(id))u.searchParams.set('vehicle',id);
+  u.searchParams.delete('choose');
+  return u;
+ }
+ function canonical(url){
+  const u=new URL(url,location.href);
+  u.pathname=u.pathname.replace(/\/(?:(\d\d)\.)?run\.html$/,(_,n)=>'/'+(n?n+'.html':u.protocol==='file:'?'index.html':''));
+  return u;
+ }
+ const current=new URL(location.href),q=current.searchParams,requested=get(q.get('vehicle'));
+ const selected=requested||read(true)||read();
+ function hub(){
+  const here=/^https?:$/.test(location.protocol)&&(
+   location.hostname==='never5and.github.io'||location.protocol==='http:'||
+   location.hostname==='localhost'||location.hostname==='127.0.0.1');
+  return new URL('/ten-views-play/games/',here?location.origin:'https://never5and.github.io');
+ }
+ function twin(key,id,right,perf){
+  const u=hub();
+  u.searchParams.set('dual','1');
+  if(key!=='shelf')u.searchParams.set('game',key==='duet'||key==='steady'?'music':key);
+  if(get(id))u.searchParams.set('vehicle',id);
+  if(right)u.searchParams.set('seat','right');
+  if(['auto','8155','full'].includes(perf))u.searchParams.set('perf',perf);
+  return u;
+ }
+ window.N5Cars=Object.freeze({rows:Object.freeze(rows),get,other,remember,read,requested,selected,page,canonical,twin});
+})();</script>
+<script>// A single panoramic display keeps one browsing context when the owner
+// moves play to either side. The game handles a normal viewport resize.
+function showPanoramicGame(dst,canonical,item){
+ const root=document.documentElement,modeKey='n5.lounge.position.v1';
+ root.classList.add('jump');
+ function open(){
+  let preferred='full',side='full',timer;
+  try{const p=sessionStorage.getItem(modeKey);if(p==='left'||p==='right')preferred=p}catch{}
+  const name=document.getElementById('destination').textContent;
+  const frame=document.createElement('iframe');
+  frame.id='view-game';frame.allow='gamepad; fullscreen; autoplay; accelerometer; gyroscope';
+  frame.allowFullscreen=true;frame.title=name;frame.referrerPolicy='no-referrer';
+  const area=document.createElement('div'),aside=document.createElement('aside');
+  area.id='view-area';aside.id='view-options';
+  aside.innerHTML='<button id="view-knob" aria-label="切换左右侧或全屏" title="切换左右侧或全屏" aria-expanded="false">'+
+   '<svg viewBox="0 0 28 24" aria-hidden="true"><rect x="1.5" y="3" width="25" height="18" rx="4"/><path d="M14 4v16M5.5 12h5m-2.5-3-3 3 3 3m9-3h5m-2.5-3 3 3-3 3"/></svg></button>'+
+   '<div id="view-panel" role="group" aria-label="选择游玩区域" hidden><span></span><b></b>'+
+   '<div><button data-view-side="left">靠左</button><button data-view-side="full">全屏</button><button data-view-side="right">靠右</button></div></div>';
+  const knob=aside.firstChild,panel=aside.lastChild;
+  const title=panel.querySelector('span'),status=panel.querySelector('b');
+  title.textContent=name;
+  const loading=document.createElement('div');
+  loading.id='view-boot';loading.setAttribute('role','status');
+  loading.innerHTML='<b></b><span>正在载入…</span><button hidden>重新载入</button>';
+  loading.firstChild.textContent=name;
+  const fail=()=>{
+   if(!loading.isConnected)return;
+   loading.querySelector('span').textContent='暂时无法载入，请检查网络后重试。';
+   loading.lastChild.hidden=false;
+  };
+  loading.lastChild.onclick=()=>location.reload();
+  frame.addEventListener('error',fail);
+  frame.addEventListener('load',()=>{
+   try{
+    const w=frame.contentWindow;
+    if(w.location.href==='about:blank')return;
+    if(!w.document.body||w.document.title.includes('Page not found'))return fail();
+    if(!w.N5Display&&!w.document.documentElement.dataset.entry)return fail();
+    clearTimeout(timer);
+    loading.remove();frame.focus({preventScroll:true});
+   }catch{fail()}
+  });
+  const menu=on=>{
+   panel.hidden=!on;knob.setAttribute('aria-expanded',String(on));
+   if(!on)frame.focus({preventScroll:true});
+  };
+  function layout(force=false){
+   const wide=area.clientWidth>=900&&area.clientHeight>=300&&area.clientWidth/area.clientHeight>=2.42;
+   const pos=wide?preferred:'full';
+   if(force||side!==pos||aside.hidden===wide){
+    side=pos;area.dataset.side=side;aside.hidden=!wide;
+    knob.hidden=side!=='full';
+    status.textContent=side==='full'?'游玩区域':side==='left'?'已靠左显示':'已靠右显示';
+    for(const b of panel.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.viewSide===pos));
+    menu(side!=='full');
+   }
+  }
+  knob.onclick=()=>menu(panel.hidden);
+  aside.onclick=e=>{
+   const b=e.target.closest('[data-view-side]');
+   if(!b)return;
+   preferred=b.dataset.viewSide;
+   try{sessionStorage.setItem(modeKey,preferred)}catch{}
+   layout(true);frame.focus({preventScroll:true});
+  };
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&side==='full')menu(false)});
+  addEventListener('blur',()=>{if(side==='full'&&!panel.hidden&&document.activeElement===frame)menu(false)});
+  const clean=new URL(canonical.href);
+  if(canRemember())clean.searchParams.delete('vehicle');else clean.searchParams.set('vehicle',item.id);
+  function canRemember(){return window.N5Cars.read(true)?.id===item.id}
+  try{history.replaceState(history.state,'',clean.href)}catch{}
+  document.title=name;
+  frame.src=dst.href;
+  area.append(frame,aside,loading);
+  root.classList.remove('jump');
+  root.classList.add('view-mounted');
+  document.body.replaceChildren(area);
+  timer=setTimeout(fail,65000);
+  layout(true);
+  new ResizeObserver(()=>layout()).observe(area);
+  addEventListener('pageshow',()=>layout(true));
+ }
+ if(document.readyState==='loading')addEventListener('DOMContentLoaded',open,{once:true});
+ else open();
+}
+(function(){
+ 'use strict';
+ const C=N5Cars,u=new URL(location.href),q=u.searchParams,key=document.documentElement.dataset.entry;
+ const packed=document.documentElement.hasAttribute('data-packed');
+ const lobby=key==='shelf',file=location.protocol==='file:'||packed,pick=q.has('choose');
+ let editor=false,framed=false,paired=false,again=false;
+ try{
+  if(parent!==window&&location.origin===parent.location.origin){
+   editor=lobby&&q.has('editor')&&typeof parent.Never5andLounge?.vehicle==='function';
+   framed=q.get('hall')==='2'&&!!parent.Never5andLounge;
+   paired=editor&&q.get('linked')==='1';
+  }
+ }catch{}
+ try{
+  const last=JSON.parse(sessionStorage.getItem('n5.twin-session.v2'));
+  again=!!(lobby&&last&&last.expires>Date.now()&&last.ticket);
+ }catch{}
+ const dual=q.has('dual')||q.get('pair')==='1'||u.hash==='#dual'||
+    (key==='duet'||key==='steady')&&q.get('mode')==='pair'&&q.get('join')!=='clock';
+ let moving=false,timer=0;
+ function reset(){
+  moving=false;clearTimeout(timer);
+  const el=document.getElementById('loading');if(el)el.hidden=true;
+ }
+ addEventListener('pageshow',e=>{if(e.persisted)reset()});
+ function go(item,link=false,right=false,manual=false){
+  if(moving||!item)return;
+  if(editor){parent.Never5andLounge.vehicle(window,item.id);return}
+  const url=new URL(u),p=url.searchParams;
+  p.delete('choose');p.delete('editor');p.delete('linked');
+  if(manual&&!right){
+   if(item.chip||item.best)p.delete('perf');
+   C.remember(item.id);
+   if(item.chip)try{localStorage.removeItem('never5and-performance.v1.'+item.id)}catch{}
+  }
+  link=!file&&!framed&&item.screen!=='wide'&&link;
+  if(!link&&!framed){
+   p.delete('dual');p.delete('pair');p.delete('seat');
+   if(url.hash==='#dual')url.hash='';
+   if(p.get('mode')==='pair'&&p.get('join')!=='clock')p.delete('mode');
+  }
+  if(link&&lobby){
+   p.set('dual','1');
+   if(right)p.set('seat','right');
+  }
+  if(!link&&lobby&&p.has('game'))p.set('open','1');
+  if(packed){
+   moving=true;
+   const run=()=>{
+    const raw=document.getElementById('n5-payload').textContent;
+    const markup=JSON.parse(raw);
+    window.N5Cars=Object.freeze({...C,requested:item,selected:item});
+    document.open();document.write(markup);document.close();
+   };
+   if(document.readyState==='loading')addEventListener('DOMContentLoaded',run,{once:true});
+   else run();
+   return;
+  }
+  const lite=!framed&&key==='dash'&&(p.get('perf')==='8155'||item.chip===8155&&p.get('perf')!=='full');
+  if(lite){
+   url.pathname=url.pathname.replace(/(?:index\.html)?$/,file?'lite/index.html':'lite/');
+   p.set('from','dash');
+  }
+  const dst=link&&!lobby?C.twin(key,item.id,right,p.get('perf')):C.page(url,item.id);
+  moving=true;
+  if(item.screen==='wide'&&parent===window&&!lobby&&key!=='portal'&&!file&&!link){
+   showPanoramicGame(dst,url,item);return;
+  }
+  const loading=document.getElementById('loading');
+  if(loading){
+   loading.hidden=false;
+   loading.querySelector('b').textContent=link?'准备双联屏':'正在打开'+document.getElementById('destination').textContent;
+   loading.querySelector('span').textContent=right?'输入左屏投屏码即可同步车型':item.family?'理想 '+item.title+' · '+item.layout:item.title+' · '+item.layout;
+   const retry=document.getElementById('retry');
+   retry.hidden=true;retry.onclick=()=>{reset();go(item,link,right,manual)};
+   timer=setTimeout(()=>{retry.hidden=false;loading.querySelector('span').textContent='载入时间较长，请检查网络。'},18000);
+  }else document.documentElement.classList.add('jump');
+  if(manual&&!pick)location.assign(dst.href);else location.replace(dst.href);
+ }
+ window.CarStart={go,editor,paired,lobby,file,key,dual,reset};
+ const known=C.requested||C.read(true);
+ if(!editor&&!pick&&(framed||known||again))go(known||C.selected||C.other,dual,q.get('seat')==='right');
+})();</script>
+<style>*{box-sizing:border-box}
+:root{--ink:#152541;--blue:#214ce5;--muted:#50637a;--line:#d8e0ea;--area-h:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));--area-w:calc(100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));--u:clamp(14px,min(var(--area-w)*.0136,var(--area-h)*.0235),28px);--gap:1.28rem;--radius:1.45rem;font:500 var(--u)/1.4 "Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,sans-serif;color:var(--ink);background:#f3f6f9;color-scheme:light;font-variant-numeric:tabular-nums}
+body{width:min(94%,96rem);margin:auto;padding:1.35rem 0 .9rem;min-height:100vh;display:flex;flex-direction:column;justify-content:center;gap:var(--gap)}
+html.jump body,[hidden]{display:none!important}
+header,footer,.actions,.row,.detail-head,#result,.buttons,button{display:flex;align-items:center}
+header,.detail-head,.row,footer{justify-content:space-between;gap:.6rem}
+.actions,.buttons{gap:.65rem}
+.ls-menu-credit{width:16.55rem;height:auto;pointer-events:none}
+h1,h2{margin:0;line-height:1.2}
+h1{font-size:2.39rem;letter-spacing:-.04em;font-weight:850}
+h2{font-size:1.3rem;letter-spacing:-.02em}
+button,input{font:inherit;font-weight:650;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{border:1px solid var(--line);justify-content:center;gap:.55rem;padding:0 .95rem;min-height:2.8rem;background:#fff;border-radius:.88rem;transition:background .13s,color .13s,border-color .13s}
+button:disabled{cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #129cca;outline-offset:3px}
+button svg,#result svg{width:1.3em;height:1.3em;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+.actions button{font-size:.94rem;border-radius:2rem}
+.actions button:first-child{border-color:#cbdaf9;color:#214abe}
+main{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:var(--gap);min-height:32.3rem}
+.garage,.detail{border-radius:var(--radius);background:#fff;box-shadow:0 5px 24px #4053710a,0 1px 2px #4053710a;display:flex;flex-direction:column}
+.garage{overflow:hidden}
+.hero{flex:auto;position:relative;min-height:18rem;display:flex;flex-direction:column;background:#d9eafb;isolation:isolate}
+.intro{padding:1.26rem 1.6rem;position:relative;z-index:1;pointer-events:none}
+#destination{display:block;width:max-content;max-width:100%;font-size:.91rem;font-weight:750;color:#264e7d;margin-bottom:.4rem}
+#scene{position:absolute;inset:0;overflow:hidden}
+.sky{position:absolute;inset:0;width:100%;height:100%}
+#vehicle{position:absolute;width:84%;height:65%;bottom:2%;left:8%;display:flex;align-items:flex-end}
+#vehicle svg{display:block;height:100%;width:100%;overflow:visible}
+.models,.detail{padding:1.35rem 1.45rem 1.5rem}
+.help,#saved{color:var(--muted);font-size:.86rem}
+#families{display:grid;grid-template-columns:repeat(4,1fr);gap:.68rem;margin-top:.85rem}
+#families button{font:700 1.34rem/1.2 Arial,sans-serif;background:#f4f6fa;min-height:3.27rem;padding:0 .3rem;border:1px solid transparent}
+#families button[aria-pressed=true]{background:var(--blue);color:#fff;box-shadow:0 4px 12px #2553e525}
+.detail{justify-content:flex-start}
+.detail-head{margin:.1rem 0 .9rem}
+#years{display:flex;flex-direction:column;gap:.48rem;flex:auto;justify-content:center}
+#years button{text-align:left;justify-content:space-between;gap:1.05rem;flex:1;min-height:3.94rem;max-height:5.5rem;padding:.42rem 1rem}
+#years b{font-size:1.29rem;letter-spacing:-.02em;min-width:5.1em}
+#years span{flex:1;display:flex;flex-direction:column;gap:.1rem}
+
+#years small{display:block;color:var(--muted);font-size:.86rem;font-weight:500;line-height:1.25}
+.tick{color:#bbc9d9;width:1.36rem;height:1.36rem}
+.tick path{display:none}
+#years [aria-pressed=true]{color:#1842bf;background:#eff4ff;border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+#years [aria-pressed=true] .tick{fill:var(--blue);color:var(--blue)}
+#years [aria-pressed=true] .tick path{display:block;stroke:#fff;stroke-width:2.4}
+#years [aria-pressed=true] small{color:#375ab3}
+#result{gap:.5rem;min-height:2.85rem;color:var(--muted);font-size:.94rem}
+#result strong{color:var(--ink);font-size:1rem}
+#result svg{color:var(--blue);width:1.75rem}
+#result strong+span:before{content:'·';padding-right:.5rem}
+.buttons button{height:3.47rem;min-height:46px;font-size:1.08rem;flex:auto}
+#enter,#retry{color:white;background:var(--blue);border-color:var(--blue)}
+#enter{flex-grow:4}
+#enter:disabled{background:#e6ebf3;color:#526781;border-color:transparent}
+#enter:disabled svg{display:none}
+footer{font-size:.84rem;color:#52677e;line-height:1.3}
+#loading{position:fixed;z-index:5;inset:0;background:#f3f6f9f7;display:flex;flex-direction:column;gap:.7rem;align-items:center;justify-content:center;text-align:center}
+#loading b{font-size:1.4rem}
+#loading span{color:var(--muted)}
+#loading div{width:2.85rem;height:2.85rem;border-radius:50%;border:.25rem solid #d0ddf6;border-top-color:var(--blue);animation:spinner 1s linear infinite}
+@keyframes spinner{to{transform:rotate(1turn)}}
+@media (hover:hover){button:not(:disabled):hover,#families button[aria-pressed=false]:hover{border-color:#779bfd;color:#184acc;background:#f4f7ff}#enter:enabled:hover{background:#1438bb}}
+@media (prefers-reduced-motion:reduce){button,#loading div{animation:none;transition:none}}
+@media (min-aspect-ratio:21/10) and (min-width:980px){
+ :root{--u:clamp(14px,3.07vh,42px);--gap:.8rem}
+ body{padding:.6rem 0;max-width:92rem}
+ main{grid-template-columns:1.08fr 1fr;min-height:21rem}
+ .hero{min-height:13rem}
+ .models,.detail{padding:.85rem 1.1rem}
+ .detail-head,.row{margin:0 0 .6rem}
+ .row h2,.detail-head h2{font-size:1.16rem}
+ #families{margin:0;gap:.48rem}
+ #families button{min-height:2.62rem;font-size:1.12rem}
+ #years{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(4.1rem,1fr);align-content:center}
+ #years button{padding:.52rem .74rem;flex-direction:column;align-items:flex-start;justify-content:center;position:relative;gap:.12rem;max-height:none}
+ #years button:only-child{grid-column:1/-1;align-items:center;text-align:center}
+ #years span{flex:none}
+ #years b{font-size:1.12rem}
+
+ #years small{font-size:.78rem}
+ #years .tick{position:absolute;right:.48rem;top:.53rem;width:1.14rem;height:1.14rem}
+ #result{min-height:2.24rem}
+ .buttons button{height:2.95rem}
+ .intro{padding:.85rem 1.1rem}
+ h1{font-size:1.95rem}
+ .sky{transform:scaleY(1.04)}
+ #vehicle{height:71%;bottom:0}
+}
+@media (max-height:635px) and (min-width:761px) and (max-aspect-ratio:21/10){
+ :root{--u:clamp(12px,2.41vh,15px);--gap:.7rem}
+ body{padding:.65rem 0}
+ main{min-height:29.3rem}
+ .models,.detail{padding:1rem 1.2rem}
+ #years{gap:.35rem}
+ #years button{min-height:3.46rem;padding:.24rem .75rem}
+
+ #years small{font-size:.92rem}
+ #result{min-height:2.4rem}
+ .hero{min-height:15rem}
+}
+@media (max-width:760px),(max-aspect-ratio:1/1){
+ :root{--u:clamp(14px,3.6vw,23px);--gap:.8rem;--radius:1.1rem}
+ body{width:min(94%,650px);min-height:auto;padding:1rem 0}
+ header{flex-wrap:wrap;justify-content:center}
+ .ls-menu-credit{width:14.6rem}
+ .actions{justify-content:center;gap:.58rem}
+ .actions button{font-size:.92rem;min-height:2.9rem}
+ main{display:flex;flex-direction:column;min-height:0}
+ .hero{min-height:11.5rem;aspect-ratio:2.22}
+ .intro{padding:.8rem 1rem}
+ #destination{font-size:.82rem;margin-bottom:.25rem}
+ h1{font-size:1.6rem}
+ h2{font-size:1.11rem}
+ #vehicle{height:69%;width:79%;left:12.5%;bottom:1%}
+ .models,.detail{padding:.95rem}
+ #families{margin-top:.58rem;gap:.42rem}
+ #families button{font-size:1.14rem;min-height:3.17rem}
+ .detail-head{margin:.1rem 0 .68rem}
+ #years button{min-height:3.86rem;gap:.52rem;padding:.42rem .68rem}
+
+ #years b{font-size:1.13rem;min-width:4.7em}
+ .buttons button{padding:0 .72rem;gap:.3rem}
+ #result{min-height:2.9rem}
+ footer{font-size:.8rem;flex-wrap:wrap;justify-content:center}
+}
+@media (max-width:372px){.help,#saved{font-size:.83rem}#years small{font-size:.8rem}.actions button{padding:0 .5rem}.detail-head{gap:.25rem}}
+#example{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.34rem;color:var(--muted);font-size:.88rem;min-height:0;flex:1 1 0}
+#example svg{width:80%;height:100%;max-height:6.9rem;min-height:0}
+#example[data-screen=wide] .seam{display:none}
+#example[data-screen=""] .seam{opacity:.28}
+#years[data-rows="1"],#years[data-rows="2"],#years[data-rows="3"]{flex:0 0 auto}
+#years[data-rows="1"] button,#years[data-rows="2"] button,#years[data-rows="3"] button{min-height:4.8rem}
+@media(min-aspect-ratio:21/10) and (min-width:980px){
+ #years[data-rows="3"]+#example{display:none}
+ #years[data-rows="3"]{flex:1}
+ #years button:last-child:nth-child(odd){grid-column:1/-1}
+ #example svg{max-height:5.5rem;width:74%}
+ #years b{font-size:1.27rem}
+ #years small{font-size:.9rem}
+ #years .tick{top:50%;transform:translateY(-50%);right:.9rem}
+}
+@media(max-width:760px),(max-aspect-ratio:1/1){
+ #example{display:none}
+ .hero{min-height:9.3rem;aspect-ratio:2.55}
+ #years{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.42rem}
+ #years button:last-child:nth-child(odd){grid-column:1/-1}
+ #years button,#years[data-rows="1"] button,#years[data-rows="2"] button,#years[data-rows="3"] button{position:relative;flex-direction:column;align-items:flex-start;gap:.15rem;min-height:4.05rem}
+ #years .tick{position:absolute;top:.45rem;right:.55rem;width:1.14rem;height:1.14rem}
+ #years b{font-size:1.1rem}
+ #years small{font-size:.85rem}
+}
+@media (max-height:500px) and (min-width:761px){
+ :root{--u:12px;--gap:.5rem}
+ body{padding:.4rem 0}
+ .hero{min-height:12rem}
+ .models,.detail{padding:.8rem}
+ #families{gap:.42rem;margin-top:.48rem}
+ #years button,#years[data-rows="1"] button,#years[data-rows="2"] button,#years[data-rows="3"] button{min-height:3.25rem}
+ #years{gap:.32rem}
+ .detail-head{margin:0 0 .5rem}
+ .intro{padding:.65rem 1rem}
+ h1{font-size:1.85rem}
+ footer{font-size:.95rem}
+ main{min-height:0}
+ #result{min-height:2.2rem}
+}
+@media(max-width:760px),(max-aspect-ratio:1/1){
+ .actions{gap:.4rem;flex-wrap:wrap}
+ .actions button{gap:.35rem;padding:0 .75rem}
+}
+@media(max-width:369px){
+ .actions button{gap:.25rem;font-size:.88rem;padding:0 .58rem}
+ .actions button svg{width:1.15rem}
+}
+@media(min-width:641px) and (max-aspect-ratio:1/1){
+ :root{--u:clamp(15px,1.8vh,21px)}
+}
+/* Split the two selection groups across the centre of an extra-wide panel. */
+@media(min-aspect-ratio: 12/5) and (min-width:900px){
+ main{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(28px,2.6vw,110px)}
+}
+html:not(.view-mounted) body{--safe-x:max(3vw,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));padding-top:max(env(safe-area-inset-top,0px),.6rem);padding-bottom:max(env(safe-area-inset-bottom,0px),.65rem);max-width:calc(100% - var(--safe-x) - var(--safe-x))}
+@supports (height:100dvh){html:not(.view-mounted) body{min-height:100dvh}}
+@media(max-height:500px) and (min-width:761px){html:not(.view-mounted) body{padding-top:max(env(safe-area-inset-top,0px),2px);padding-bottom:max(env(safe-area-inset-bottom,0px),2px)}}
+html:not(.view-mounted) .actions button{min-height:max(44px,2.8rem)}
+@media(max-height:500px) and (min-width:761px){
+ #families button,#years button,#years[data-rows] button{min-height:41px}
+ .hero{min-height:10rem}
+}
+@media(max-height:449px) and (min-width:761px){
+ #years[data-rows="5"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(48px,1fr)}
+ #years[data-rows="5"] button{position:relative;flex-direction:column;align-items:flex-start;justify-content:center;gap:.05rem;padding:.25rem .65rem}
+ #years[data-rows="5"] button:last-child{grid-column:1/-1}
+ #years[data-rows="5"] span{flex:none}
+ #years[data-rows="5"] .tick{position:absolute;right:.58rem;top:50%;transform:translateY(-50%);width:1.12rem;height:1.12rem}
+ #years[data-rows="5"] small{font-size:.91rem}
+}
+.view-mounted,.view-mounted body{display:block;width:100%;max-width:none;height:100%;min-height:0;margin:0;padding:0;background:#111b2b;overflow:hidden}
+#view-area{position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:linear-gradient(116deg,#141f31,#23395a);overflow:hidden}
+#view-game{position:absolute;top:0;left:0;display:block;width:100%;height:100%;border:none;background:#101b2b}
+#view-area[data-side=left] #view-game,#view-area[data-side=right] #view-game{width:calc(50% - max(.4rem,8px))}
+#view-area[data-side=right] #view-game{left:auto;right:0}
+#view-options{position:absolute;z-index:3;right:0;top:36%;display:flex;gap:.55rem;flex-direction:row-reverse;align-items:center;padding-left:1rem;pointer-events:none}
+#view-knob,#view-panel{pointer-events:auto}
+#view-knob{width:clamp(44px,2.65rem,88px);min-height:clamp(50px,3rem,104px);border-color:#ffffff42;border-right:none;background:#101a30b8;border-radius:1rem 0 0 1rem;color:white;padding:.5rem}
+#view-knob:hover,#view-knob[aria-expanded=true]{background:#254acc}
+#view-panel{display:flex;flex-direction:column;align-items:center;gap:.52rem;padding:1rem;background:#152440f5;border:1px solid #fff3;border-radius:1rem;color:white;box-shadow:0 7px 24px #0002}
+#view-panel>div{display:flex;gap:.52rem;flex-wrap:wrap;justify-content:center}
+#view-panel span{font-size:.9em;color:#c7d8ef}
+#view-panel button,#view-boot button{min-height:max(44px,2.8rem);min-width:4.75rem;color:white;background:#3c506e;border-color:#ffffff35}
+#view-panel button[aria-pressed=true]{background:#fff;color:#173983}
+#view-area:not([data-side=full]) #view-options{top:0;height:100%;width:50%;align-items:center;justify-content:center;padding:0}
+#view-area[data-side=right] #view-options{right:auto;left:0}
+#view-area:not([data-side=full]) #view-panel{border:none;box-shadow:none;background:none;gap:1rem}
+#view-area:not([data-side=full]) #view-panel b{font-size:1.85rem}
+#view-boot{position:absolute;inset:0;background:#f3f6f9;display:grid;place-content:center;gap:.7rem;text-align:center;color:#182b42;font-size:1.2rem}
+#view-boot span{color:#485c73;font-size:.86em}
+@media(max-height:450px){#view-options{top:28%}}</style>
 </head>
-<body data-song="steady">
-<svg width="0" height="0" aria-hidden="true" class="library" xmlns="http://www.w3.org/2000/svg"><defs>
- <symbol id="i-pano" viewBox="0 0 28 22"><rect x="1" y="4" width="26" height="14" rx="3"/><path d="M9 14h10"/></symbol>
- <symbol id="i-pair" viewBox="0 0 28 22"><rect x="1" y="4" width="11.5" height="14" rx="2.5"/><rect x="15.5" y="4" width="11.5" height="14" rx="2.5"/></symbol>
- <symbol id="i-scenes" viewBox="0 0 24 24"><rect x="2" y="3" width="8" height="7" rx="1.3"/><rect x="14" y="3" width="8" height="7" rx="1.3"/><rect x="2" y="14" width="8" height="7" rx="1.3"/><rect x="14" y="14" width="8" height="7" rx="1.3"/></symbol>
- <symbol id="i-chain" viewBox="0 0 24 24"><path d="M10 7.4l2-2a4.7 4.7 0 1 1 6.6 6.6l-2 2M7.4 10l-2 2a4.7 4.7 0 1 0 6.6 6.6l2-2M8.5 15.5l7-7"/></symbol>
- <symbol id="i-play" viewBox="0 0 24 24"><path d="M5 3.65c0-1.2 1.15-1.82 2.17-1.23l14.04 8.34a1.4 1.4 0 0 1 0 2.48L7.17 21.58C6.15 22.17 5 21.55 5 20.35Z" fill="currentColor" stroke="none"/></symbol>
- <symbol id="i-pause" viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z" fill="currentColor" stroke="none"/></symbol>
- <symbol id="i-vol" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8.5a5.4 5.4 0 0 1 0 7m3-10a9.2 9.2 0 0 1 0 13"/></symbol>
- <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9l6 6m0-6l-6 6"/></symbol>
- <symbol id="i-full" viewBox="0 0 24 24"><path d="M3 9V4.5A1.5 1.5 0 0 1 4.5 3H9m6 0h4.5A1.5 1.5 0 0 1 21 4.5V9M3 15v4.5A1.5 1.5 0 0 0 4.5 21H9m6 0h4.5a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
- <symbol id="i-exit" viewBox="0 0 24 24"><path d="M9 3v6H3m12-6v6h6M3 15h6v6m12-6h-6v6"/></symbol>
- <symbol id="i-again" viewBox="0 0 24 24"><path d="M3 4v6h6M3.4 9.7A9 9 0 1 1 4.5 17"/></symbol>
- <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 5h18v4a3 3 0 0 0 0 6v4H3v-4a3 3 0 0 0 0-6ZM15 5v3m0 3v2m0 3v3"/></symbol>
- <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
- <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.25"/><path d="M9.2 9.4a2.78 2.78 0 1 1 4.35 2.2c-1.2.7-1.55 1.08-1.55 2.34M12 17v.12"/></symbol>
- <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
- <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3M12 3v12m-5-5 5 5 5-5"/></symbol>
- <symbol id="i-star" viewBox="0 0 24 24"><path d="M2 6h2V4h6v2h4V4h6v2h2v7h-2v2h-2v2h-2v2h-2v2h-4v-2H8v-2H6v-2H4v-2H2Z" fill="currentColor" stroke="none"/></symbol>
- <symbol id="i-add" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
- <symbol id="i-sub" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
-</defs></svg>
-<main id="app">
- <header id="bar">
-  <div class="brand"><img src="spark.svg" width="55" height="39" alt=""><div><h1>稳稳地接住你</h1><div class="credit"><span>MV：拉少年下水</span></div></div></div>
-  <nav id="modes" aria-label="选择观看方式">
-   <button id="pan" aria-pressed="true"><svg><use href="#i-pano"/></svg>大连屏</button>
-   <button id="duo" aria-pressed="false"><svg><use href="#i-pair"/></svg>双联屏</button>
-  </nav>
-  <div class="navend">
-   <a class="subtle" id="songs" href="../" title="返回选歌" aria-label="返回选歌"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 16V5l10-2v11M10 9l10-2"/><ellipse cx="6" cy="17" rx="4" ry="3" transform="rotate(-14 6 17)"/><ellipse cx="16" cy="15" rx="4" ry="3" transform="rotate(-14 16 15)"/></svg><span>选歌</span></a>
-   <button id="pair" class="subtle"><svg><use href="#i-chain"/></svg><span>两屏配对</span></button>
-   <button class="icon" id="help" title="玩法和版本说明" aria-label="玩法和版本说明"><svg><use href="#i-help"/></svg></button>
+<body>
+ <header>
+  <svg xmlns="http://www.w3.org/2000/svg" class="ls-menu-credit" viewBox="0 0 386 64" width="386" height="64" role="img" focusable="false" aria-label="抖音、小红书、视频号、理想社区同名账号，拉少年下水" pointer-events="none">
+ <title>抖音、小红书、视频号、理想社区 · 拉少年下水</title>
+ <!-- Note glyph from gilbarbara/logos. Xiaohongshu from Simple Icons. WeChat Channels from Remix Icon by Remix Design. Li Auto app icon: https://apps.apple.com/cn/app/id1370245656 -->
+ <defs>
+  <linearGradient id="lsmc-brown" x2="0" y2="1">
+   <stop stop-color="#4a2617" stop-opacity=".93"/><stop offset="1" stop-color="#281109" stop-opacity=".92"/>
+  </linearGradient>
+  <linearGradient id="lsmc-rim" x2="0" y2="1">
+   <stop stop-color="#ffe5ae" stop-opacity=".83"/><stop offset="1" stop-color="#e6a45e" stop-opacity=".62"/>
+  </linearGradient>
+  <linearGradient id="lsmc-bar" x2="0" y2="1">
+   <stop stop-color="#ffdb91" stop-opacity="0"/><stop offset=".25" stop-color="#ffdb91"/><stop offset=".75" stop-color="#ffdb91"/><stop offset="1" stop-color="#ffdb91" stop-opacity="0"/>
+  </linearGradient>
+ </defs>
+ <rect x="1" y="1" width="384" height="62" rx="19" fill="url(#lsmc-brown)" stroke="url(#lsmc-rim)" stroke-width="1.7"/>
+ <svg x="12" y="10" width="44" height="44" viewBox="0 0 384 384" aria-hidden="true" focusable="false"><title>抖音</title><rect width="384" height="384" rx="92.16" fill="#111217"/><g transform="translate(64 47)"><path fill="#FF004F" d="M189.720224,104.421475 C208.398189,117.766281 231.279538,125.618095 255.992548,125.618095 L255.992548,78.0872726 C251.315611,78.0882654 246.650588,77.6008156 242.074913,76.6318726 L242.074913,114.045382 C217.363889,114.045382 194.485518,106.193568 175.80259,92.8497541 L175.80259,189.846306 C175.80259,238.368905 136.447224,277.701437 87.902784,277.701437 C69.7897057,277.701437 52.9543216,272.228299 38.9691786,262.841664 C54.9309256,279.153859 77.1908018,289.273158 101.81744,289.273158 C150.364858,289.273158 189.72221,249.940626 189.72221,201.416041 L189.72221,104.421475 L189.720224,104.421475 Z M206.889179,56.4687254 C197.343701,46.0456391 191.076347,32.5757434 189.720224,17.6842019 L189.720224,11.5707278 L176.531282,11.5707278 C179.851103,30.497877 191.174632,46.6681056 206.889179,56.4687254 L206.889179,56.4687254 Z M69.6735517,225.606854 C64.3403943,218.617757 61.4583846,210.068027 61.4712906,201.277053 C61.4712906,179.084685 79.472186,161.090739 101.680438,161.090739 C105.819294,161.089747 109.933331,161.723134 113.877603,162.974023 L113.877603,114.380938 C109.268175,113.749536 104.616057,113.481488 99.9659254,113.579773 L99.9659254,151.402303 C96.0186741,150.151413 91.9026521,149.516041 87.7628035,149.520012 C65.5545513,149.520012 47.5546487,167.511972 47.5546487,189.707318 C47.5546487,205.401018 56.552118,218.98806 69.6735517,225.606854 Z"/><path fill="#fff" d="M175.80259,92.8487613 C194.485518,106.192575 217.363889,114.044389 242.074913,114.044389 L242.074913,76.6308799 C228.281375,73.6942679 216.070311,66.4897401 206.889179,56.4687254 C191.173639,46.6671128 179.851103,30.4968842 176.531282,11.5707278 L141.8876,11.5707278 L141.8876,201.414056 C141.809172,223.545865 123.839052,241.466346 101.678453,241.466346 C88.6195635,241.466346 77.0180599,235.24466 69.6705734,225.606854 C56.5501325,218.98806 47.5526631,205.400025 47.5526631,189.708311 C47.5526631,167.51495 65.5525657,149.521004 87.760818,149.521004 C92.0158278,149.521004 96.1169583,150.183182 99.9639399,151.403295 L99.9639399,113.580765 C52.272289,114.565593 13.9166419,153.513923 13.9166419,201.415048 C13.9166419,225.326893 23.4680767,247.004014 38.9701714,262.842657 C52.9553144,272.228299 69.7906985,277.70243 87.9037768,277.70243 C136.449209,277.70243 175.803582,238.367912 175.803582,189.846306 L175.803582,92.8487613 L175.80259,92.8487613 Z"/><path fill="#00F2EA" d="M242.074913,76.6308799 L242.074913,66.5145593 C229.636505,66.5334219 217.442318,63.0517795 206.889179,56.4677326 C216.231139,66.6902795 228.532545,73.7389425 242.074913,76.6308799 Z M176.531282,11.5707278 C176.214589,9.76190185 175.971361,7.9411627 175.80259,6.11347418 L175.80259,0 L127.968973,0 L127.968973,189.845313 C127.89253,211.974144 109.923403,229.894625 87.760818,229.894625 C81.2542071,229.894625 75.1109499,228.350869 69.6705734,225.607847 C77.0180599,235.24466 88.6195635,241.465353 101.678453,241.465353 C123.837066,241.465353 141.810164,223.546857 141.8876,201.415048 L141.8876,11.5707278 L176.531282,11.5707278 Z M99.9659254,113.580765 L99.9659254,102.811203 C95.9690357,102.265179 91.9393845,101.991175 87.9047695,101.99315 C39.3553659,101.99315 0,141.326686 0,189.845313 C0,220.263769 15.4673478,247.071522 38.9711641,262.840672 C23.4690694,247.003021 13.9176347,225.324907 13.9176347,201.414056 C13.9176347,153.513923 52.272289,114.565593 99.9659254,113.580765 Z"/></g></svg>
+ <svg x="64" y="10" width="44" height="44" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><title>小红书</title><rect width="28" height="28" rx="6.72" fill="#ff2442"/><g transform="translate(2 2)"><path fill="#fff" d="M22.405 9.879c.002.016.01.02.07.019h.725a.797.797 0 0 0 .78-.972.794.794 0 0 0-.884-.618.795.795 0 0 0-.692.794c0 .101-.002.666.001.777zm-11.509 4.808c-.203.001-1.353.004-1.685.003a2.528 2.528 0 0 1-.766-.126.025.025 0 0 0-.03.014L7.7 16.127a.025.025 0 0 0 .01.032c.111.06.336.124.495.124.66.01 1.32.002 1.981 0 .01 0 .02-.006.023-.015l.712-1.545a.025.025 0 0 0-.024-.036zM.477 9.91c-.071 0-.076.002-.076.01a.834.834 0 0 0-.01.08c-.027.397-.038.495-.234 3.06-.012.24-.034.389-.135.607-.026.057-.033.042.003.112.046.092.681 1.523.787 1.74.008.015.011.02.017.02.008 0 .033-.026.047-.044.147-.187.268-.391.371-.606.306-.635.44-1.325.486-1.706.014-.11.021-.22.03-.33l.204-2.616.022-.293c.003-.029 0-.033-.03-.034zm7.203 3.757a1.427 1.427 0 0 1-.135-.607c-.004-.084-.031-.39-.235-3.06a.443.443 0 0 0-.01-.082c-.004-.011-.052-.008-.076-.008h-1.48c-.03.001-.034.005-.03.034l.021.293c.076.982.153 1.964.233 2.946.05.4.186 1.085.487 1.706.103.215.223.419.37.606.015.018.037.051.048.049.02-.003.742-1.642.804-1.765.036-.07.03-.055.003-.112zm3.861-.913h-.872a.126.126 0 0 1-.116-.178l1.178-2.625a.025.025 0 0 0-.023-.035l-1.318-.003a.148.148 0 0 1-.135-.21l.876-1.954a.025.025 0 0 0-.023-.035h-1.56c-.01 0-.02.006-.024.015l-.926 2.068c-.085.169-.314.634-.399.938a.534.534 0 0 0-.02.191.46.46 0 0 0 .23.378.981.981 0 0 0 .46.119h.59c.041 0-.688 1.482-.834 1.972a.53.53 0 0 0-.023.172.465.465 0 0 0 .23.398c.15.092.342.12.475.12l1.66-.001c.01 0 .02-.006.023-.015l.575-1.28a.025.025 0 0 0-.024-.035zm-6.93-4.937H3.1a.032.032 0 0 0-.034.033c0 1.048-.01 2.795-.01 6.829 0 .288-.269.262-.28.262h-.74c-.04.001-.044.004-.04.047.001.037.465 1.064.555 1.263.01.02.03.033.051.033.157.003.767.009.938-.014.153-.02.3-.06.438-.132.3-.156.49-.419.595-.765.052-.172.075-.353.075-.533.002-2.33 0-4.66-.007-6.991a.032.032 0 0 0-.032-.032zm11.784 6.896c0-.014-.01-.021-.024-.022h-1.465c-.048-.001-.049-.002-.05-.049v-4.66c0-.072-.005-.07.07-.07h.863c.08 0 .075.004.075-.074V8.393c0-.082.006-.076-.08-.076h-3.5c-.064 0-.075-.006-.075.073v1.445c0 .083-.006.077.08.077h.854c.075 0 .07-.004.07.07v4.624c0 .095.008.084-.085.084-.37 0-1.11-.002-1.304 0-.048.001-.06.03-.06.03l-.697 1.519s-.014.025-.008.036c.006.01.013.008.058.008 1.748.003 3.495.002 5.243.002.03-.001.034-.006.035-.033v-1.539zm4.177-3.43c0 .013-.007.023-.02.024-.346.006-.692.004-1.037.004-.014-.002-.022-.01-.022-.024-.005-.434-.007-.869-.01-1.303 0-.072-.006-.071.07-.07l.733-.003c.041 0 .081.002.12.015.093.025.16.107.165.204.006.431.002 1.153.001 1.153zm2.67.244a1.953 1.953 0 0 0-.883-.222h-.18c-.04-.001-.04-.003-.042-.04V10.21c0-.132-.007-.263-.025-.394a1.823 1.823 0 0 0-.153-.53 1.533 1.533 0 0 0-.677-.71 2.167 2.167 0 0 0-1-.258c-.153-.003-.567 0-.72 0-.07 0-.068.004-.068-.065V7.76c0-.031-.01-.041-.046-.039H17.93s-.016 0-.023.007c-.006.006-.008.012-.008.023v.546c-.008.036-.057.015-.082.022h-.95c-.022.002-.028.008-.03.032v1.481c0 .09-.004.082.082.082h.913c.082 0 .072.128.072.128V11.19s.003.117-.06.117h-1.482c-.068 0-.06.082-.06.082v1.445s-.01.068.064.068h1.457c.082 0 .076-.006.076.079v3.225c0 .088-.007.081.082.081h1.43c.09 0 .082.007.082-.08v-3.27c0-.029.006-.035.033-.035l2.323-.003c.098 0 .191.02.28.061a.46.46 0 0 1 .274.407c.008.395.003.79.003 1.185 0 .259-.107.367-.33.367h-1.218c-.023.002-.029.008-.028.033.184.437.374.871.57 1.303a.045.045 0 0 0 .04.026c.17.005.34.002.51.003.15-.002.517.004.666-.01a2.03 2.03 0 0 0 .408-.075c.59-.18.975-.698.976-1.313v-1.981c0-.128-.01-.254-.034-.38 0 .078-.029-.641-.724-.998z"/></g></svg>
+ <svg x="116" y="10" width="44" height="44" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><title>视频号</title><rect width="28" height="28" rx="6.72" fill="#fff"/><g transform="translate(2 2)" stroke="#fa8612" stroke-width=".75" stroke-linejoin="round"><path fill="#fa8612" d="M19.1937 3.18117C20.3555 2.71123 21.3487 3.16205 21.8663 4.45774C23.2592 7.94366 19.9988 21.1333 17.4407 21.1333C16.6131 21.1333 15.7836 20.4447 14.8173 19.2068C14.3818 18.6489 13.9272 17.9838 13.4597 17.2333C13.0858 16.6328 12.7182 16.0015 12.3651 15.3626L12.0001 14.6901L11.9825 14.722C11.5257 15.5772 11.0385 16.4327 10.5399 17.2333C10.0725 17.9838 9.61783 18.6489 9.18231 19.2068C8.21598 20.4447 7.38653 21.1333 6.55888 21.1333C4.00086 21.1333 0.740407 7.94366 2.13327 4.45778C2.6509 3.16204 3.64414 2.71123 4.80589 3.18117C5.6482 3.5219 6.57782 4.3366 7.61665 5.55703C8.23486 6.28331 8.88155 7.14336 9.54718 8.11022C10.2842 9.18072 11.0062 10.3255 11.6841 11.4699L12.0002 12.0085L12.3156 11.4699C12.8578 10.5544 13.4284 9.63861 14.0123 8.76083L14.4524 8.11022C15.1181 7.14336 15.7648 6.28331 16.383 5.55703C17.4218 4.3366 18.3514 3.5219 19.1937 3.18117ZM4.32415 4.35258C3.83357 4.15413 3.58079 4.26886 3.31915 4.92382C2.86195 6.06804 3.05394 8.9514 3.73172 12.1871L3.89027 12.9114L4.06441 13.6438C4.91993 17.1047 6.15077 19.8682 6.55888 19.8682C6.83822 19.8682 7.44795 19.362 8.17369 18.4323C8.57863 17.9136 9.00904 17.284 9.45462 16.5685C9.8163 15.9877 10.1733 15.3745 10.5167 14.7531L10.9319 13.9859L11.2802 13.315L10.916 12.6774L10.5842 12.1107C9.91996 10.9892 9.21275 9.86797 8.49374 8.82358C7.85084 7.88975 7.22921 7.06302 6.64196 6.37311C5.72617 5.29724 4.92611 4.59608 4.32415 4.35258ZM20.6804 4.92377C20.4188 4.26886 20.1661 4.15413 19.6755 4.35258C19.0735 4.59608 18.2735 5.29724 17.3577 6.37311C16.7704 7.06302 16.1488 7.88975 15.5059 8.82358C14.9307 9.6591 14.363 10.5438 13.8189 11.4384L13.2452 12.3998L12.7184 13.315L12.8991 13.6647L13.1443 14.1298C13.5889 14.9621 14.0628 15.7941 14.545 16.5685C14.9906 17.284 15.421 17.9136 15.8259 18.4323C16.5517 19.362 17.1614 19.8682 17.4407 19.8682C17.8488 19.8682 19.0797 17.1047 19.9352 13.6438L20.1094 12.9114C20.9137 9.3881 21.1715 6.1528 20.6804 4.92377Z"/></g></svg>
+ <svg x="168" y="10" width="44" height="44" viewBox="0 0 128 128" aria-hidden="true" focusable="false" style="overflow:hidden;border-radius:24%"><title>理想社区</title><image width="128" height="128" style="clip-path:inset(0 round 24%)" href="data:image/png;base64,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"/></svg>
+ <rect x="225" y="11" width="1.6" height="42" fill="url(#lsmc-bar)"/>
+ <text x="305.5" y="41.5" text-anchor="middle" fill="#fff4d4" font-size="25.5" font-weight="800" font-family="PingFang SC,Microsoft YaHei UI,Microsoft YaHei,Noto Sans CJK SC,Noto Sans SC,sans-serif" letter-spacing="1.2">拉少年下水</text>
+</svg>
+  <div class="actions">
+   <button id="follow" type="button"><svg viewBox="0 0 24 20"><rect x="1" y="3" width="10" height="14" rx="2.5"/><rect x="13" y="3" width="10" height="14" rx="2.5" fill="currentColor"/></svg>右屏跟随左屏</button>
+   <button id="phone" type="button" aria-label="手机，最佳画质"><svg viewBox="0 0 24 24"><rect x="5" y="1" width="14" height="22" rx="3"/><path d="M10 19h4"/></svg>手机</button>
+   <button id="pc" type="button" aria-label="PC，最佳画质"><svg viewBox="0 0 24 20"><rect x="1" y="1" width="22" height="14" rx="3"/><path d="M12 15v4m-4 0h8"/></svg>PC</button>
+   <button id="close" type="button" hidden>取消</button>
   </div>
  </header>
- <div id="theater">
-  <div id="stage">
-   <div id="aperture">
-    <div id="slab"><video id="movie" playsinline webkit-playsinline preload="metadata" aria-label="稳稳地接住你 动画正片" disablepictureinpicture controlslist="nodownload noremoteplayback"></video></div>
-    <canvas id="second" aria-hidden="true"></canvas>
-    <div id="seam" hidden></div>
-    <div id="poster" class="poster"><div></div><div></div></div>
-    <canvas id="ink" aria-hidden="true"></canvas>
-    <button id="start" class="primary heroBtn"><svg><use href="#i-play"/></svg><span>一起出发</span></button>
-    <button id="joinPoster" class="secondary heroBtn"><svg><use href="#i-chain"/></svg>连接两块屏</button>
-    <div id="score" hidden><img alt="" src="spark.svg"><span id="scoreText">0 / 8</span></div>
-    <div id="hint" hidden></div>
-    <div id="spinner" hidden aria-label="加载影片"><img src="spark.svg" alt=""><span>正在装片</span></div>
-    <div id="hold" hidden><div id="holdLabel"></div><strong id="countdown"></strong><button id="stopWait" class="secondary">退出</button></div>
-    <div id="transport" hidden></div>
+ <main>
+  <section class="garage">
+   <div class="hero">
+    <div class="intro"><span id="destination">稳稳地接住你</span><h1>选择你的理想</h1></div>
+    <div id="scene" aria-hidden="true"><svg class="sky" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 470" preserveAspectRatio="none" focusable="false">
+ <defs>
+  <linearGradient id="sky" x2="0.85" y2="0.5"><stop stop-color="#dcecfb"/><stop offset=".6" stop-color="#c4dcfb"/><stop offset="1" stop-color="#a8d0f8"/></linearGradient>
+  <linearGradient id="ground" x2="0" y2="1"><stop stop-color="#c6d7e6"/><stop offset="1" stop-color="#edf1f3"/></linearGradient>
+  <linearGradient id="far" x2="0" y2="1"><stop stop-color="#7aa7d2"/><stop offset="1" stop-color="#d0dfee"/></linearGradient>
+  <linearGradient id="near" x2="0" y2="1"><stop stop-color="#5281b3"/><stop offset="1" stop-color="#8bb6d5"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#fff" stop-opacity=".65"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+ </defs>
+ <path d="M0 0H800V470H0z" fill="url(#sky)"/>
+ <ellipse cx="640" cy="136" rx="188" ry="176" fill="url(#glow)"/>
+ <g fill="#fff" opacity=".48">
+  <path d="M800 159H556l41-8 58-2 34-7 44-4 67-21zM0 218h250l-50-8-28-1-40-12-91-1-41-16z"/>
+  <path d="M412 183h174l-40-7-22-4-64 4z"/>
+ </g>
+ <path d="M0 281l93-37 57 11 99-55 13 5 26-10 75 40 36-4 85-52 15 1 53-40 16 2 12-10 117 75 103-41v202H0z" fill="url(#far)"/>
+ <g fill="#eef9ff" opacity=".87"><path d="m459 194 25-15 15 1 53-40 16 2 12-10 76 49-31-10-40-25 1 11-17-5-20 20 9-18-40 31-21 3-12-3z"/><path d="m202 226 47-26 13 5 26-10 75 40-51-19-26-9-7 9-25-6z"/></g>
+ <path d="M0 264l43-12 76 27 100-42 119 47 127-42 32 6 82-40 42 16 92-48 30 14 57-31v197H0z" fill="url(#near)"/>
+ <path d="M0 255l62 18 87 35 137 11 175-34 68 8 94-30 55-6 53-26 69-16v130H0z" fill="#466f99"/>
+ <path d="M0 314h800v66H0z" fill="#b8daed"/>
+ <path d="M0 316h275l214 9 311-9v11H483L0 324z" fill="#e3f1fc"/>
+ <path d="M0 352h800v118H0z" fill="url(#ground)"/>
+ <path d="M0 352h800v5H0zM0 458l99-15h104L57 470H0zm800 0-119-15h-74l124 27h69z" fill="#f7fbff" opacity=".85"/>
+ <g fill="none" stroke="#203a5c" stroke-width="2.5" stroke-linecap="round"><path d="M454 100q9-2 13 5 3-7 12-9m-55-14q7-1 9 4 2-5 8-6m27-14q4-1 6 2 2-4 7-5"/></g>
+</svg><div id="vehicle"></div></div>
    </div>
-  </div>
-  <div id="console">
-   <div id="seekarea">
-    <div class="line"><div id="loaded"></div><div id="elapsed"></div><div id="markers"></div><div id="head"></div></div>
-    <input id="seek" type="range" min="0" max="90.966667" step="any" value="0" aria-label="播放进度">
-    <output id="hoverTime" hidden>00:00</output>
+   <div class="models">
+    <div class="row"><h2>车系</h2><span class="help" id="saved"></span></div>
+    <div role="group" id="families" aria-label="选择车系"></div>
    </div>
-   <div class="controlRow">
-    <button id="toggle" class="icon" title="播放" aria-label="播放"><svg><use href="#i-play"/></svg></button>
-    <button id="mute" class="icon" title="静音" aria-label="静音"><svg><use href="#i-vol"/></svg></button>
-    <span class="time"><span id="current">00:00</span><i>/</i><span id="total">01:31</span></span>
-    <div id="connection" hidden><i></i><span id="where"></span></div>
-    <div class="space"></div>
-    <div id="trim" hidden><button id="earlier" class="icon" title="放慢 40 毫秒" aria-label="放慢 40 毫秒"><svg><use href="#i-sub"/></svg></button><span id="offset">0 ms</span><button id="later" class="icon" title="提前 40 毫秒" aria-label="提前 40 毫秒"><svg><use href="#i-add"/></svg></button></div>
-    <button id="quality" class="quality" aria-pressed="false" title="切换高码率播放" hidden>高清<span>+</span></button>
-    <button id="game" class="game" aria-pressed="false" title="开启或关闭爱心接力"><svg><use href="#i-star"/></svg><span>接爱心</span><span id="dial"></span></button>
-    <button id="chapterButton" class="icon" aria-label="选择场景" title="选择场景"><svg><use href="#i-scenes"/></svg></button>
-    <button id="souvenir" class="icon" aria-label="生成合影车票" title="合影车票"><svg><use href="#i-ticket"/></svg></button>
-    <button id="full" class="icon" title="全屏" aria-label="全屏"><svg><use href="#i-full"/></svg></button>
-   </div>
-  </div>
- </div>
- <section id="stations">
-  <div class="intro"><h2 id="headline">爱心接力</h2><span id="caption"></span><span class="space"></span><span id="format" class="format">32:9 · 720P / 60</span></div>
-  <div id="strip" role="group" aria-label="跳到爱心出现前"></div>
-  <footer><span id="safety">车内请驻车后观看</span><span class="space"></span><a id="direct" href="Steady_Duet_720p60.mp4?v=6">打开视频</a><span class="dot"></span><button id="notes">观看说明</button></footer>
- </section>
- <div id="toast" role="status" aria-live="polite" hidden></div>
- <div id="shade" hidden>
-  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
-   <div class="sheethead"><img src="spark.svg" width="44" alt=""><h2 id="sheetTitle"></h2><button class="icon" id="close" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
-   <section id="manual" hidden>
-    <p class="lead">从一句「你能帮我做个mv吗？」到一张合影。</p>
-    <p><b>大连屏</b>　一块超宽屏同时看两个故事，左边跟着车队穿过雨城、鼓阵和摩天轮，右边跟着黄帽同学收信、造相机、按快门。</p>
-    <p><b>双联屏</b>　单独打开时播放中控正片。两块屏选同一首歌，再点「两屏配对」，中控准备好后，副驾扫码或输入四位码加入。退出联动会回到正片并暂停。</p>
-    <button id="preview" class="secondary rowwide">在一块屏上预览双画面</button>
-    <p><b>接爱心</b>　独自看正片时，点一下爱心就能点亮这一站。两人一起玩时，中控点爱心送出，副驾点爱心接住。轻点空白处还能给对面送一颗小心心。</p>
-    <p>轻触进度条下方的场景可重试，票根图标能保存本次旅程。普通播放会保留电影里的八盏心形灯，不显示互动提示。</p>
-    <button id="loopPlay" class="secondary rowwide" aria-pressed="false">循环播放 · 关</button>
-    <div id="enhance" hidden>
-     <p><b>高清+</b>　大连屏和双画面预览可选高码率，保留齿轮、发光字和沿途景物的细节。两档都是 720p 60 帧。全片流量约 141 MB，建议在 Wi-Fi 下使用。</p>
-     <button id="boost" class="secondary rowwide">切到高清+</button>
-    </div>
-    <p class="fine" id="keys">空格播放或暂停　← / → 快退或快进 5 秒　F 全屏<br><span id="keyGame">A 送出　L 接住</span>　M 静音　Esc 返回</p>
-    <p class="fine">原曲《当然可以，好问题（稳稳地接住你）》　<span>MV：拉少年下水</span><br>请在车辆安全停好后观看或互动。网页只播放动画，不接入车辆控制。</p>
-    <button id="try" class="primary rowwide">开启爱心接力</button>
-   </section>
-   <section id="pairing" hidden>
-    <div class="tabs" id="routes"><button id="routeLive" aria-pressed="true">同机联动</button><button id="routeClock" aria-pressed="false">独立设备定时</button></div>
-    <p id="pairNote"></p>
-    <div class="seatBtns"><button id="seatL" aria-pressed="true"><strong>中控</strong><small>左屏 · 播放原声</small></button><button id="seatR" aria-pressed="false"><strong>副驾</strong><small>右屏 · 静音同步</small></button></div>
-    <div id="pinView">
-     <div id="showCode"><span id="pinLabel">本次配对码</span><strong id="pin">0000</strong><button id="refresh" class="icon" title="换一个码" aria-label="换一个码"><svg><use href="#i-again"/></svg></button></div>
-     <label id="askCode" hidden><span>输入中控上的 4 位码</span><input type="text" id="code" inputmode="numeric" autocomplete="off" placeholder="0000" pattern="[0-9]{4}" maxlength="4" enterkeyhint="go"></label>
-    </div>
-    <div id="scanSeat" hidden>
-     <canvas id="passCode" width="392" height="392" role="img" aria-label="本次副驾邀请二维码"></canvas>
-     <span>扫码加入副驾</span>
-    </div>
-    <p id="pairHint" class="fine"></p>
-    <button id="join" class="primary rowwide">准备中控</button>
-    <button id="newScreen" class="textlink rowwide" hidden>在本机打开副驾窗口 ↗</button>
-    <p id="lanNote" class="fine"></p>
-   </section>
-   <section id="chapterView" hidden></section>
-   <section id="ticket" hidden>
-    <img id="stub" alt="本次旅程的合影纪念车票">
-    <p id="fare" class="fine"></p>
-    <div class="actions"><button id="repeat" class="secondary"><svg><use href="#i-again"/></svg>从头再看</button><a id="take" class="primary" download="稳稳地接住你-合影车票.png"><svg><use href="#i-save"/></svg>保存车票</a></div>
-    <button id="missing" class="textlink rowwide">回到漏掉的爱心</button>
-   </section>
-   <section id="fault" hidden><p id="problem"></p><div class="actions"><a id="fallback" class="secondary" href=".">直接看视频</a><button id="retry" class="primary">重新载入</button></div></section>
   </section>
- </div>
-</main>
-<noscript><p>请选择影片　<a href="Steady_Duet_720p60.mp4?v=6">大连屏全景</a>　<a href="Steady_Control_720p60.mp4?v=6">中控正片</a></p></noscript>
-<script src="plate.js?v=6"></script><script src="stars.js?v=6"></script><script src="link.js?v=8"></script><script src="clarity.js?v=6"></script><script src="relay.js?v=6"></script><script src="player.js?v=8"></script>
-</body></html>
+  <section class="detail">
+   <div class="detail-head"><h2 id="family"></h2><span class="help">按官方上市日期核对</span></div>
+   <div role="group" id="years" aria-label="选择年款"></div>
+   <div id="example" hidden>
+    <svg viewBox="0 0 380 102" aria-hidden="true">
+     <defs><linearGradient id="pane-col" x2="0" y2="1"><stop stop-color="#bddaff"/><stop offset="1" stop-color="#f9faff"/></linearGradient></defs>
+     <path d="M17 83Q20 53 47 49L97 43 342 46Q366 49 368 72L366 77 230 94H43z" fill="#edf2f8" stroke="#c1d2e7"/>
+     <path d="M27 71h329M32 75h222" stroke="#9eb8dc" stroke-width="2"/>
+     <rect x="105" y="12" rx="6" width="240" height="58" stroke-width="4" stroke="#293f60" fill="url(#pane-col)"/>
+     <path d="M107 55l39-18 15 7 17-4 23 10 64-28 65 29 13-3v19H107z" fill="#87aee1"/>
+     <path d="M107 58l56-10 53 15 58-22 48 14 21-5v16H107z" fill="#396dbf"/>
+     <circle cx="302" cy="30" r="9" fill="#fff"/>
+     <path class="seam" d="M225 9v63" stroke="#293f60" stroke-width="7"/>
+     <path class="seam" d="M225 9v63" stroke="#f3f6f9" stroke-width="1.75"/>
+     <g transform="translate(65 68)" stroke="#465e80" fill="none"><circle r="27" stroke-width="6" fill="#f5f9fc"/><path d="M-25-5H25M-14-3l9 12h10L14-3M0 5v21" stroke-width="6" stroke-linejoin="round"/></g>
+    </svg>
+    <span></span>
+   </div>
+   <div class="finish">
+    <div id="result" aria-live="polite"></div>
+    <div class="buttons">
+     <button id="single" type="button" hidden>仅用本屏</button>
+     <button id="enter" type="button" disabled><span>请选择年款</span><svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+    </div>
+   </div>
+  </section>
+ </main>
+ <footer><span>请在安全驻车后游玩</span><span id="notice">仅在本机记住选择，换游戏无需重选</span></footer>
+ <div id="loading" role="status" hidden><div></div><b></b><span></span><button id="retry" hidden>重新打开</button></div>
+ <noscript>请启用 JavaScript 后重新打开。</noscript>
+<script>/* Original side profiles for the selector. No fonts, models or textures to fetch. */
+function carDrawing(family){
+ const specs={
+  L9:[1,1,'#6689af','#254569',239,489,29,564],
+  L8:[.969,.991,'#a8b7c0','#485664',232,466,28,555],
+  L7:[.985,.957,'#899d9b','#365151',239,451,28,542],
+  L6:[.944,.936,'#ada49a','#625443',224,429,29,541],
+  i9:[1.01,1,'#646c88','#2c2a41',224,439,24,542],
+  i8:[.984,.972,'#c0b5a8','#70635c',213,422,25,536],
+  i6:[.955,.906,'#68a7a6','#13505c',229,379,26,516],
+  MEGA:[1.035,1.04,'#acb4c0','#414758',198,467,10,562]
+ };
+ const [w,h,tone,shade,start,end,top,tail]=specs[family],mpv=family==='MEGA',ev=mpv||family[0]==='i';
+ const front=ev?99:128,A=mpv?184:ev?207:199,B=mpv?313:330,E=end+7;
+ const roof='M34 115Q39 99 63 94L'+front+' 83 Q'+(start-29)+' '+top+' '+(start+30)+' '+top+' C307 '+(top-4)+' '+(end-21)+' '+(top-5)+' '+end+' '+(top-1)+'Q'+(tail-29)+' '+(top+1)+' '+(tail+2)+' 91 L581 105 Q588 113 587 128 L585 165 576 179 545 186H65L31 174 26 133Z';
+ const glass='M'+(front+24)+' 82 Q'+(start-25)+' '+(top+7)+' '+(start+32)+' '+(top+7)+' C316 '+(top+2)+' '+(end-8)+' '+(top+1)+' '+end+' '+(top+5)+'Q'+(tail-40)+' '+(top+9)+' '+(tail-12)+' 79 Q475 89 323 88 L166 88Z';
+ let spokes='';
+ for(let a=0;a<360;a+=36)spokes+='<g transform="rotate('+a+')"><path fill="url(#spoke)" d="m-4-7-3-22 4-2L4-9z"/><path fill="#8290a2" d="m4-7 6-21 2 1-5 21z"/></g>';
+ const wheel='<circle r="42" fill="url(#rubber)"/><circle r="33" fill="#202b3a" stroke="#080f19" stroke-width="2"/><circle r="30" fill="#1d2939" stroke="#c2d0dc" stroke-width="1.4"/><circle r="23" fill="#424c5d" stroke="#647081"/><path d="M-17-15Q-30-3-19 14" stroke="#c8ced1" stroke-width="5" fill="none"/>'+spokes+'<circle r="8" fill="#17202f" stroke="#98a8be" stroke-width="2"/><path d="m-3 3 2-6h4l-2 6z" fill="#a2afc3"/>';
+ return '<svg viewBox="0 0 620 235" xmlns="http://www.w3.org/2000/svg" focusable="false">'+
+ '<defs><linearGradient id="body-col" x2="0" y2="1"><stop stop-color="#f5fbff"/><stop offset=".055" stop-color="'+tone+'"/><stop offset=".32" stop-color="'+tone+'"/><stop offset=".392" stop-color="#f7fdff"/><stop offset=".46" stop-color="'+tone+'"/><stop offset=".7" stop-color="'+shade+'"/><stop offset=".86" stop-color="'+tone+'"/><stop offset=".96" stop-color="'+shade+'"/></linearGradient>'+
+ '<linearGradient id="window-col" x2="0.23" y2="1"><stop stop-color="#0b1928"/><stop offset=".51" stop-color="#33475a"/><stop offset=".55" stop-color="#24354a"/><stop offset="1" stop-color="#0c1726"/></linearGradient>'+
+ '<linearGradient id="spoke"><stop stop-color="#798595"/><stop offset=".45" stop-color="#f0f6ff"/><stop offset="1" stop-color="#b1bdc9"/></linearGradient>'+
+ '<radialGradient id="rubber"><stop offset=".75" stop-color="#0d1520"/><stop offset=".88" stop-color="#273141"/><stop offset="1" stop-color="#0e1620"/></radialGradient>'+
+ '<radialGradient id="shadow"><stop stop-color="#031a33" stop-opacity=".72"/><stop offset=".84" stop-color="#001630" stop-opacity=".26"/><stop offset="1" stop-color="#00162b" stop-opacity="0"/></radialGradient>'+
+ '<clipPath id="glass"><path d="'+glass+'"/></clipPath><g id="rim">'+wheel+'</g></defs>'+
+ '<g transform="translate(310 205) scale('+w+' '+h+') translate(-310 -205)">'+
+ '<ellipse cx="309" cy="201" rx="302" ry="24" fill="url(#shadow)"/><ellipse cx="311" cy="204" rx="230" ry="4" fill="#071623" opacity=".68"/>'+
+ '<path d="M58 144h505l-21 46H79z" fill="#111a27"/>'+
+ '<path d="'+roof+'" fill="url(#body-col)" stroke="'+shade+'" stroke-width="1.7"/>'+
+ '<path d="M36 111C115 96 228 107 371 102L580 99M97 163Q235 179 547 160" fill="none" stroke="#e5f1fd" stroke-opacity=".48" stroke-width="1.3"/>'+
+ '<path d="M40 122 91 104 572 99 583 112 397 125Q170 102 40 122" opacity=".16" fill="'+shade+'"/>'+
+ '<path d="'+glass+'" stroke="#0a131c" stroke-width="4" fill="url(#window-col)"/>'+
+ '<g clip-path="url(#glass)"><path d="M140 35h440v34Q429 40 140 77" fill="#94acc0" opacity=".22"/><path d="M202 27h28l44 66h-24zm131-8h48l38 76h-50zm122-9h64l26 72h-42z" fill="#fafcff" opacity=".09"/>'+
+ '<path d="M'+B+' 88l-7-68m117 71-28-80M'+A+' 89l-38-59" stroke="#0c1724" stroke-width="10"/></g>'+
+ '<path d="M'+(front+16)+' 85 Q300 97 '+(tail-13)+' 83" fill="none" stroke="#d9ebf6" stroke-width="2"/>'+
+ '<path d="M'+(start+30)+' '+(top+1)+' q84-8 '+(end-start-31)+'-3" fill="none" stroke="#182535" stroke-width="3"/>'+
+ (!mpv?'<path d="M268 '+top+'q6-12 22-10l22 6v5" fill="#192537"/><path d="M272 '+(top-6)+'l16-2" stroke="#acc7df" stroke-width="2"/>':'')+
+ '<path d="M'+E+' '+top+'l'+(ev?16:54)+' 2-14 7z" fill="#1a2739"/>'+
+ '<path d="M207 89Q182 117 199 169l7 4h195l29-40 24-20-6-26M332 90l-1 82" stroke="'+shade+'" stroke-opacity=".84" stroke-width="1.45" fill="none"/>'+
+ '<path d="M193 87 188 77Q188 72 207 73q10 0 13 9l-5 5-14 1-4 4-8 1z" fill="#0e1a27"/><path d="M191 78q8-9 24-2l2 4z" fill="'+tone+'"/>'+
+ '<path d="M288 107h23m89 0h23" stroke="'+shade+'" stroke-width="5" stroke-linecap="round"/><path d="M288 106h23m89 0h23" stroke="#d4e4f3" stroke-width="1.6"/>'+
+ '<path d="M45 103l45-8-36 10-12 4zm-12 20 26-2-4 25-20-2zM530 100l47-1 9 9-49-3z" fill="#182438"/>'+
+ '<path d="m43 104 39-7m-46 29 17-1-2 6-16 3" fill="none" stroke="#f5ffff" stroke-width="3"/><path d="M538 102h42" stroke="#ff5049" stroke-width="3.5"/>'+
+ '<path d="M27 152 74 166 560 170l26-17v16l-12 11-34 11H81l-47-15z" fill="#12202f"/><path d="M192 182h240M39 171l32 9m484 1 24-9" fill="none" stroke="url(#spoke)" stroke-width="3"/>'+
+ '<path d="M74 177a54 54 0 1 1 105 0M441 177a54 54 0 1 1 105 0" fill="#111929" stroke="'+shade+'" stroke-width="2"/>'+
+ '<path d="M71 171a56 56 0 1 1 111 0M438 171a56 56 0 1 1 111 0" fill="none" stroke="#dceaf6" stroke-opacity=".48" stroke-width="1.5"/>'+
+ '<use href="#rim" transform="translate(126 163)"/><use href="#rim" transform="translate(493 163)"/></g></svg>';
+}</script>
+<script>(function(){
+ 'use strict';
+ if(document.documentElement.classList.contains('jump'))return;
+ const $=id=>document.getElementById(id),C=N5Cars,S=CarStart,old=C.selected;
+ const app=S.lobby?'进入游戏厅':S.key==='music'?'进入点歌台':S.key==='howl'?'进入城堡':'进入游戏';
+ const active=new Map(),families=$('families'),years=$('years');
+ let family='',choice;
+ if(old?.family)active.set(old.family,old);
+ const next=$('enter'),single=$('single'),result=$('result');
+ function tick(){return '<svg viewBox="0 0 24 24" aria-hidden="true" class="tick"><circle cx="12" cy="12" r="10"/><path d="m7.5 12 3 3 6-6"/></svg>'}
+ function screen(wide){return '<svg viewBox="0 0 32 17" aria-hidden="true">'+(wide?'<rect x="1" y="1" width="30" height="15" rx="3"/>':'<rect x="1" y="1" width="14" height="15" rx="2.5"/><rect x="17" y="1" width="14" height="15" rx="2.5"/>')+'</svg>'}
+ function show(){
+  const wide=choice?.screen==='wide',link=choice&&!wide&&!S.file&&!S.editor;
+  single.hidden=!link;next.disabled=!choice;
+  $('follow').hidden=S.file||S.editor||!!wide;
+  for(const b of years.children)b.setAttribute('aria-pressed',String(b.dataset.model===choice?.id));
+  const action=!choice?'请选择年款':S.editor?(S.paired&&wide?'断开双屏，使用大连屏':'保存车型'):link?'连接双联屏':app;
+  next.querySelector('span').textContent=action;
+  next.dataset.link=link?'1':'0';
+  result.innerHTML=choice?screen(wide)+'<strong>'+choice.layout+'</strong><span>'+(
+   choice.chip===8155?'流畅优先':choice.chip===8295?'均衡画质':'高清画质')+'</span>':
+   '<span>选好年款后，自动匹配屏幕和画质</span>';
+  if(choice&&S.file&&!wide)result.lastElementChild.textContent+=' · 本屏';
+  if(choice&&S.paired&&!wide)result.lastElementChild.textContent+=' · 两屏同步';
+  $('scene').dataset.display=choice?.screen||'';
+  const demo=$('example'),few=years.childElementCount<4;
+  demo.hidden=!few;
+  demo.dataset.screen=choice?.screen||'';
+  demo.querySelector('span').textContent=!choice?'按年款匹配前排屏幕':wide?'一整块大连屏，无需配对':'双联屏可拼接，也可只用本屏';
+ }
+ function select(item){
+  choice=item;
+  if(item)active.set(family,item);
+  show();
+ }
+ function change(f){
+  if(f===family)return;
+  family=f;
+  for(const b of families.children)b.setAttribute('aria-pressed',String(b.dataset.family===f));
+  $('family').textContent='理想 '+f+' 年款';
+  const rows=C.rows.filter(r=>r.family===f).reverse();
+  years.innerHTML='';years.dataset.rows=rows.length;
+  for(const r of rows){
+   const b=document.createElement('button');b.type='button';b.dataset.model=r.id;
+   b.innerHTML='<b>'+r.year+' 款</b><span><small><time datetime="'+r.date+'">'+r.date.replace(/-/g,'.')+'</time> 上市</small></span>'+tick();
+   b.onclick=()=>select(r);years.appendChild(b);
+  }
+  $('vehicle').innerHTML=carDrawing(f);
+  select(active.get(f)||(rows.length===1?rows[0]:null));
+ }
+ for(const f of new Set(C.rows.map(r=>r.family))){
+  const b=document.createElement('button');b.type='button';b.dataset.family=f;
+  b.textContent=f;b.onclick=()=>change(f);families.appendChild(b);
+ }
+ next.onclick=()=>S.go(choice,next.dataset.link==='1',false,true);
+ single.onclick=()=>S.go(choice,false,false,true);
+ for(const id of ['phone','pc']){
+  $(id).onclick=()=>S.go(C.get(id),S.dual,false,true);
+  $(id).title='最佳画质 · 按屏幕原生分辨率显示';
+ }
+ $('follow').onclick=()=>S.go(C.other,true,true,true);
+ $('close').hidden=!S.editor;
+ $('close').onclick=()=>parent.Never5andLounge.vehicle(window,'');
+ if(S.editor){
+  addEventListener('keydown',e=>{if(e.key==='Escape')$('close').click()});
+  $('notice').textContent=S.paired?'换成双联屏车型后，连接会保留':'下次打开游戏时按新车型适配';
+ }
+ if(old?.family||old?.best)$('saved').textContent='上次选择 '+old.title;
+ change(old?.family||'L9');
+})();</script>
+</body>
+</html>

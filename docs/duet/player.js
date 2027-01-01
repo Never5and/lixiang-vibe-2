@@ -174,12 +174,16 @@ function filmframe(t,meta){
  frameT=meta.mediaTime;drawMirror();
  if('requestVideoFrameCallback'in film)film.requestVideoFrameCallback(filmframe);
 }
+let overlayAt=-Infinity;
 function tick(t){
  if(playing&&started&&!film.paused){
   const stamp=target();
   if(stack&&!('requestVideoFrameCallback'in film))drawMirror();
   if(t-uiTime>31){progress(stamp);uiTime=t}
-  if(game.enable)game.draw(Math.abs(frameT-stamp)<.064?frameT:stamp,!waiting&&!stuck&&!scrubbing);
+  if(game.enable&&(!window.N5Display.low||t-overlayAt>=32)){
+   overlayAt=t;
+   game.draw(Math.abs(frameT-stamp)<.064?frameT:stamp,!waiting&&!stuck&&!scrubbing);
+  }
  }
  requestAnimationFrame(tick);
 }
@@ -209,7 +213,8 @@ function fit(){
  const extra=mode==='preview'&&started;
  $('seam').hidden=!extra;
  if(stack){
-  const x=Math.min(1280,Math.max(320,Math.round(w*Math.min(2,devicePixelRatio||1))));
+  const screen=window.N5Display;
+  const x=Math.min(screen.best?8192:screen.low?768:screen.balanced?1024:1280,Math.max(320,Math.round(w*screen.density(undefined,true))));
   if(mirror.width!==x){mirror.width=x;mirror.height=Math.round(x*9/16)}
   drawMirror();
  }
