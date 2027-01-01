@@ -17,8 +17,19 @@ class VibeWire {
   this.onopen=onopen;this.ondata=ondata;this.onend=onend;
   this.name='同机';this.opened=Date.now();this.key='vibe-2|stars.v3|'+code;
  }
- open() {
-  if(local){
+ open(hall) {
+  if(hall?.lobby&&hall.active){
+   // Keep the original playback clock, readiness and scene protocol.
+   this.name=hall.path;
+   this.bc={postMessage:packet=>hall.send(packet),close:()=>hall.close()};
+   // Both seats are already present on the private per-title channel.
+   // Skip the public room search and do not invite another tab.
+   this.id=(hall.seat?'2':'1').repeat(24);
+   this.peer=(hall.seat?'1':'2').repeat(24);
+   this.active=true;this.last=mono();
+   hall.onmessage=packet=>this.inbox(packet);
+   queueMicrotask(()=>{if(hall.active&&!this.closed){this.ping();this.onopen(this)}});
+  }else if(local){
    this.name='局域网';
    let u=new URL('link/'+this.code+'/'+this.role,location.href);
    u.protocol=location.protocol==='https:'?'wss:':'ws:';

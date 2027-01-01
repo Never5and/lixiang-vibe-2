@@ -524,7 +524,8 @@ function pairError(detail){
  applySource('duet',t,false);
  toast(detail,4100);
 }
-function join(){
+function join(hall){
+ if(hall?.lobby!==true)hall=null;
  if(waiting||wire||clock)return;
  const host=seat==='left',live=joinMode==='live';
  const code=host?pin:cleanCode($('code').value);
@@ -540,7 +541,7 @@ function join(){
   $('pairHint').textContent=host?'在另一屏选择副驾，输入 '+code+'。':'配对码 '+code+'。确认两块屏都在此页面。';
   for(const id of ['routeLive','routeClock','seatL','seatR','refresh','code'])$(id).disabled=true;
   $('newScreen').hidden=!host;
-  if(host)showInvite(true);
+  if(host&&!hall)showInvite(true);
   wire=new VibeWire(seat,code,(ch)=>{
    showInvite(false);
    waiting=false;closePanel(false);setStarted(false);$('spinner').hidden=true;
@@ -551,7 +552,7 @@ function join(){
    toast(host?'副驾已就位，点播放一起出发。':'已连上中控，准备接星。',1800);
    if(host)report(true);else wire.send(['ready']);
   },dataMessage,pairError,s=>{if(waiting)$('pairHint').textContent=s});
-  wire.open();
+  wire.open(hall);
  }else{
   waiting=false;closePanel(false);waiting=true;
   clock={start,offset:0,paused:false,first:true};
@@ -861,8 +862,8 @@ $('mute').onclick=()=>{
 $('game').onclick=()=>{setGame(!game.enable);showChrome(1260)};
 $('full').onclick=full;$('souvenir').onclick=()=>openTicket(false);
 $('stopWait').onclick=e=>{e.stopPropagation();leave(true)};
-$('pair').onclick=()=>pairPanel();
-$('joinPoster').onclick=e=>{e.stopPropagation();pairPanel()};
+$('pair').onclick=()=>{if(!window.N5Display?.pair())pairPanel()};
+$('joinPoster').onclick=e=>{e.stopPropagation();if(!window.N5Display?.pair())pairPanel()};
 $('join').onclick=join;$('newScreen').onclick=extraScreen;
 $('routeLive').onclick=()=>{joinMode='live';leftPin()};$('routeClock').onclick=()=>{joinMode='clock';leftPin()};
 $('seatL').onclick=()=>{seat='left';renderPairHint()};$('seatR').onclick=()=>{seat='right';renderPairHint();$('code').focus({preventScroll:true})};
@@ -954,6 +955,22 @@ muted=config.get('mute')==='1';
 const at=clamp(0,186,Number(config.get('t'))||0);
 applySource(initial,at,false);setGame(config.get('game')==='1',false);
 requestAnimationFrame(tick);setInterval(partnerPulse,67);
-if(requested==='pair')pairPanel(config.get('seat')==='right'?'right':'left',fragment.get('room'));
+// Only the paired lobby frame can supply a seat. No PIN in the URL.
+function fromLounge(){
+ if(parent===window||config.get('hall')!=='2')return false;
+ try{
+  if(parent.location.origin!==location.origin)return false;
+  const song=document.body.dataset.song==='steady'?'steady':'duet';
+  return parent.Never5andLounge?.register(window,song,ch=>{
+   seat=ch.seat?'right':'left';joinMode='live';pairSeek=at;
+   pin=ch.code;$('code').value=pin;
+   $('pair').onclick=()=>ch.menu();
+   $('joinPoster').onclick=e=>{e.stopPropagation();ch.menu()};
+   join(ch);
+  });
+ }catch{return false}
+}
+if(fromLounge()){ /* Start after the two films are both ready. */ }
+else if(requested==='pair')pairPanel(config.get('seat')==='right'?'right':'left',fragment.get('room'));
 else if(config.get('help')==='1')showPanel('manual','观看和玩法');
 })();
